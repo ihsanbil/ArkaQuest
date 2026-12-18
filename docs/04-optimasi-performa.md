@@ -54,7 +54,7 @@ Anggaran ini dicek di setiap PR yang menambah aset (lihat §8).
 
 - Pemain lokal: `RigidBody type="kinematicPosition"` + **`KinematicCharacterController`** (snap-to-ground, slope limit, autostep) — stabil di layar sentuh dan tidak "meluncur".
 - Collider lintasan memakai **bentuk primitif** (`cuboid`, `ball`) dan dibangkitkan dari data JSON level — **bukan** trimesh dari mesh visual.
-- Gate & checkpoint & kill zone = **sensor collider** (`sensor` + `onIntersectionEnter`), tanpa respons fisika.
+- Gate, checkpoint & kill zone = **cek posisi** sederhana di loop Player (perbandingan angka), tanpa collider tambahan dan tanpa event fisika.
 - Platform bergerak: `kinematicPosition` yang dihitung dari waktu → sinkron di semua klien tanpa jaringan (waktu = `now - room.started_at`).
 - **Pemain remote tidak masuk dunia fisika** sama sekali — hanya mesh yang diinterpolasi. Ini menjaga biaya fisika konstan berapa pun jumlah pemain.
 - `timeStep={1/60}` tetap, `interpolate` aktif; di tier low pertimbangkan `timeStep={1/45}`.

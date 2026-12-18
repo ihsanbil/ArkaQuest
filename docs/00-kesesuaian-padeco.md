@@ -36,7 +36,7 @@ Sumber: *Petunjuk Teknis PADECO 2026* dan *Notulen Technical Meeting 16 Desember
 3. Mengapa pemain tidak memakai Supabase Auth (batas 30 login anonim/jam/IP).
 4. Mengapa posisi pemain tidak memakai realtime per pemain (batas 100 pesan/detik).
 5. Bagaimana `useFrame` membaca input tanpa re-render React.
-6. Bagaimana character controller Rapier bekerja (sensor gate, checkpoint, respawn).
+6. Bagaimana character controller Rapier bekerja (pemicu gate berbasis posisi, checkpoint, respawn).
 
 ## 4. Kebijakan 100 % Gratis & Tanpa Fitur AI
 
@@ -45,7 +45,7 @@ Produk **tidak memiliki fitur AI** dan tidak memanggil API berbayar apa pun. AI 
 | Kebutuhan | Layanan | Paket | Batas yang relevan | Cara kita menyesuaikan |
 |---|---|---|---|---|
 | Hosting web | Vercel | Hobby (gratis) | Pemakaian non-komersial | Proyek lomba non-komersial. |
-| Database, API, Auth guru, Realtime | Supabase | Free | **100 pesan Realtime/detik** (termasuk pesan yang diterima klien), 200 koneksi, 20 pesan Presence/detik | Skor & leaderboard lewat polling HTTP; Realtime hanya untuk "arwah cahaya" lewat relay host (lihat `03`). |
+| Database, API, Auth guru, Realtime | Supabase | Free | **100 pesan Realtime/detik** (termasuk pesan yang diterima klien), 200 koneksi, 20 pesan Presence/detik | Skor & leaderboard lewat polling HTTP; Realtime hanya untuk posisi kosmetik pemain lain lewat relay host (lihat `03`). |
 | Login pemain | — (tanpa Supabase Auth) | — | Login anonim Supabase dibatasi **30/jam per IP** (satu kelas = satu IP) | Token pemain acak dari `join_room`. |
 | Login guru | Supabase Auth email + password | Free | Email bawaan sangat terbatas | Matikan *Confirm email*, jadi tidak ada email yang dikirim. |
 | Proyek tidak dijeda | GitHub Actions | Gratis untuk repo publik | Supabase Free dijeda setelah ±7 hari aktivitas rendah | Workflow terjadwal memanggil RPC `ping()` tiap hari. |

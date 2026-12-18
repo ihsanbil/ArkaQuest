@@ -79,7 +79,7 @@ Error dikembalikan sebagai kode string di `message`, dipetakan ke teks UI di kli
 | `join_room` | `p_pin, p_nickname, p_avatar?, p_rejoin_token?` | `{player_id, room_id, nickname, token, rejoined}` | `ROOM_NOT_FOUND`, `ROOM_LOCKED`, `ROOM_FULL`, `ROOM_ALREADY_STARTED`, `NICKNAME_TAKEN`, `NICKNAME_INVALID`, `PLAYER_KICKED` |
 | `get_room_state` | `p_token` | `{server_now, room{…}, me{…}, players[…]}` | `INVALID_TOKEN` |
 | `open_gate` | `p_token, p_gate_index` | `{question_id, prompt, choices[], time_limit_s, attempt, opened_at}` — **tanpa kunci** | `ROOM_NOT_PLAYING`, `GATE_OUT_OF_ORDER`, `COOLDOWN`, `GATE_ALREADY_SOLVED` |
-| `submit_answer` | `p_token, p_gate_index, p_choice_index` (indeks tampilan) | `{is_correct, points_awarded, total_score, streak, attempt, response_ms, cooldown_until, reveal_index}` | `GATE_NOT_OPEN`, `CHOICE_INVALID` |
+| `submit_answer` | `p_token, p_gate_index, p_choice_index` (indeks tampilan; `-1` = waktu habis, dinilai salah) | `{is_correct, points_awarded, total_score, streak, attempt, response_ms, cooldown_until, reveal_index}` | `GATE_NOT_OPEN`, `CHOICE_INVALID` |
 | `reach_finish` | `p_token` | `{rank, bonus, total_score, already_finished}` | `GATES_INCOMPLETE` |
 | `ping` | — | `now()` | — (dipakai keepalive) |
 

@@ -77,7 +77,7 @@ Start ─ straight ─ gate#1 ─ gap ─ stepping ─ gate#2 ─ moving ─ bri
 
 ## 5. Mekanik Quiz Gate
 
-1. Karakter memasuki **sensor** gapura → karakter berhenti (input dikunci), kamera *dolly* pelan ke gapura, ukiran berpendar emas.
+1. Karakter memasuki **zona pemicu** gapura (cek posisi) → karakter berhenti (input dikunci), kamera *dolly* pelan ke gapura, ukiran berpendar emas.
 2. Klien memanggil `open_gate(gateIndex)` → server mencatat `opened_at`, mengirim soal **tanpa kunci**.
 3. `QuizModal` tampil: latar Mori + ornamen Kawung 6 %, bar timer emas.
 4. Pemain memilih jawaban → `submit_answer` → hasil dari server.

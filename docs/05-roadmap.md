@@ -9,7 +9,7 @@ Prioritas: **P0** wajib untuk dikumpulkan · **P1** sangat menambah nilai · **P
 
 - [x] Dokumen desain (`docs/00`–`05`), skema DB + RPC teruji.
 - [ ] **P0** Scaffold Next.js + TS + Tailwind, token warna, font, `BatikPattern` (SVG Kawung/Parang).
-- [ ] **P0** Zustand store, `GameBackend` + `LocalBackend`, kuis demo `demo-pahlawan.json`.
+- [ ] **P0** Zustand store, `GameBackend` + `LocalBackend`, kuis demo `src/data/kuis-demo-pahlawan.ts`.
 - [ ] **P0** `GameScene` (golden hour, fog, langit gradien) + `Player` (Rapier character controller, kamera follow) + kontrol keyboard.
 - [ ] **P0** Deploy pertama ke Vercel; buat proyek Supabase dan jalankan migrasi.
 

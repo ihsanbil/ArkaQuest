@@ -123,7 +123,7 @@ create table public.answers (
   question_id     uuid not null references public.questions (id) on delete cascade,
   gate_index      smallint not null,
   attempt_no      smallint not null,
-  choice_index    smallint not null,     -- indeks ASLI (bukan indeks tampilan)
+  choice_index    smallint not null,     -- indeks ASLI (bukan indeks tampilan); -1 = waktu habis
   is_correct      boolean not null,
   response_ms     integer not null,
   points_awarded  integer not null default 0,
@@ -565,14 +565,15 @@ begin
   if v_gate.player_id is null or v_gate.opened_at is null or v_gate.solved_at is not null then
     raise exception 'GATE_NOT_OPEN' using errcode = '22023';
   end if;
-  if p_choice_index is null or p_choice_index < 0
+  -- -1 = waktu habis (dikirim klien saat timer soal habis) → dinilai salah.
+  if p_choice_index is null or p_choice_index < -1
      or p_choice_index >= array_length(v_gate.choice_order, 1) then
     raise exception 'CHOICE_INVALID' using errcode = '22023';
   end if;
 
   select * into v_q from public.questions where id = v_gate.question_id;
 
-  v_orig    := v_gate.choice_order[p_choice_index + 1];
+  v_orig    := case when p_choice_index = -1 then -1 else v_gate.choice_order[p_choice_index + 1] end;
   v_resp_ms := greatest(0, (extract(epoch from (now() - v_gate.opened_at)) * 1000)::integer);
   v_correct := v_orig = v_q.correct_index and v_resp_ms <= v_q.time_limit_s * 1000 + c_grace_ms;
   v_attempt := v_gate.attempts + 1;

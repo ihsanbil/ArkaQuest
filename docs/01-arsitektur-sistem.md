@@ -65,8 +65,7 @@
 project-arsa/
 ├─ .github/workflows/keepalive.yml   # ping Supabase harian (cegah jeda proyek gratis)
 ├─ public/
-│  ├─ models/characters/            # 5 karakter KayKit (±110 KB) + animations.glb (±340 KB), CC0
-│  └─ quizzes/demo-pahlawan.json     # kuis bawaan Mode Latihan (tanpa server)
+│  └─ models/characters/            # 5 karakter KayKit (±110 KB) + animations.glb (±340 KB), CC0
 ├─ tools/optimize-characters.mjs     # skrip optimasi aset karakter (gltf-transform)
 ├─ src/
 │  ├─ app/
@@ -74,15 +73,16 @@ project-arsa/
 │  │  ├─ page.tsx                    # Join room: PIN → nama → avatar
 │  │  ├─ host/page.tsx               # Dashboard guru: kuis, buat room, monitor
 │  │  └─ play/[roomId]/page.tsx      # Arena 3D (lobi → main → podium)
+│  ├─ data/kuis-demo-pahlawan.ts     # kuis bawaan Mode Latihan (tanpa server)
 │  ├─ components/
+│  │  ├─ Arena.tsx                   # perangkai kanvas 3D + lapisan UI; memilih backend
 │  │  ├─ canvas/
 │  │  │  ├─ GameScene.tsx            # Canvas, Physics, lighting golden hour, fog
 │  │  │  ├─ Player.tsx               # Character controller lokal + kamera follow
 │  │  │  ├─ Character.tsx            # Model KayKit + AnimationMixer (idle/lari/lompat/terpental/sorak)
 │  │  │  ├─ RemotePlayers.tsx        # Karakter pemain lain (tanpa fisika, interpolasi sepanjang lintasan)
-│  │  │  ├─ QuizGate.tsx             # Gapura + sensor trigger + animasi buka
+│  │  │  ├─ QuizGate.tsx             # Gapura + collider penghalang + animasi buka
 │  │  │  ├─ LevelTrack.tsx           # Lintasan dari definisi level TS (instanced)
-│  │  │  ├─ Checkpoint.tsx / KillZone.tsx
 │  │  │  └─ Podium.tsx
 │  │  └─ ui/
 │  │     ├─ QuizModal.tsx
