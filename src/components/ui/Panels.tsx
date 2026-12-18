@@ -37,7 +37,8 @@ export function QuizPanel() {
   const quiz = useGameStore((s) => s.quiz);
   const answer = useGameStore((s) => s.answerQuiz);
   const next = useGameStore((s) => s.continueQuiz);
-  const bank = useGameStore((s) => s.bank);
+  const soalList = useGameStore((s) => s.soal);
+  const menunggu = useGameStore((s) => s.busy);
 
   // Tombol 1–4 untuk menjawab, Enter/E untuk lanjut.
   useEffect(() => {
@@ -51,7 +52,7 @@ export function QuizPanel() {
   }, [quiz, answer, next]);
 
   if (!quiz) return null;
-  const soal = bank[quiz.soalId];
+  const soal = soalList[quiz.idx];
   const title = quiz.source === "penjaga" ? "Pertanyaan Penjaga Candi" : quiz.source === "gerbangKeberanian" ? "Prasasti Gerbang Keberanian" : "Prasasti Gerbang Kejujuran";
   const wrong = quiz.result === "wrong";
 
@@ -64,12 +65,16 @@ export function QuizPanel() {
           {quiz.source === "penjaga" && <BattleBar />}
         </div>
         <div className="relative p-4">
+          {!soal ? (
+            <p className="text-sogan-900">Memuat soal...</p>
+          ) : (
+            <>
           <p className="text-lg font-semibold leading-snug text-sogan-950">{soal.prompt}</p>
           <div className="mt-3 grid gap-2 sm:grid-cols-2">
             {soal.choices.map((c, i) => {
               const picked = quiz.picked === i;
-              const isAnswer = i === soal.correctIndex;
-              const showCorrect = (quiz.result === "correct" && picked) || (wrong && quiz.reveal && isAnswer);
+              // Jawaban benar ditandai hijau hanya bila sudah diketahui (dari penilai).
+              const showCorrect = quiz.kunci === i && (quiz.result !== null || quiz.picked === null);
               const tone = showCorrect
                 ? "border-pisang-700 bg-pisang-700 text-white"
                 : wrong && picked
@@ -79,7 +84,7 @@ export function QuizPanel() {
                 <button
                   key={i}
                   type="button"
-                  disabled={quiz.result !== null}
+                  disabled={quiz.result !== null || menunggu}
                   onClick={() => answer(i)}
                   className={`flex items-center gap-3 rounded-xl border-2 px-3 py-2.5 text-left font-semibold transition ${tone}`}
                 >
@@ -95,9 +100,9 @@ export function QuizPanel() {
             <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
               <p className={`text-sm ${quiz.result === "correct" ? "text-pisang-700" : "text-terakota-700"}`}>
                 {quiz.result === "correct"
-                  ? soal.fakta || "Benar!"
-                  : quiz.reveal
-                    ? `Jawabannya ${soal.choices[soal.correctIndex]}. ${soal.fakta}`.trim()
+                  ? quiz.fakta || "Benar!"
+                  : quiz.kunci !== null
+                    ? `Jawabannya ${soal.choices[quiz.kunci]}. ${quiz.fakta}`.trim()
                     : quiz.source === "penjaga"
                       ? "Belum tepat. Penjaga menyerang balik."
                       : "Belum tepat. Baca lagi pertanyaannya, lalu coba sekali lagi."}
@@ -107,30 +112,24 @@ export function QuizPanel() {
               </button>
             </div>
           )}
+            </>
+          )}
         </div>
       </div>
     </div>
   );
 }
 
-/** Energi Penjaga dan kesempatan pemain, tampil di kepala panel soal. */
+/** Sisa kekuatan Penjaga (satu bar = satu soal tersisa), tampil di kepala panel soal. */
 function BattleBar() {
   const hp = useGameStore((s) => s.guardian.hp);
-  const hearts = useGameStore((s) => s.guardian.hearts);
+  const max = useGameStore((s) => s.guardian.max);
   return (
-    <div className="flex items-center gap-4 text-xs text-mori-100">
-      <div className="flex items-center gap-1" aria-label={`Energi Penjaga ${hp} dari 3`}>
-        Penjaga
-        {[0, 1, 2].map((i) => (
-          <span key={i} className={`h-2 w-5 rounded-sm ${i < hp ? "bg-terakota-700" : "bg-sogan-950"}`} />
-        ))}
-      </div>
-      <div className="flex items-center gap-1" aria-label={`Kesempatan ${hearts} dari 3`}>
-        Kamu
-        {[0, 1, 2].map((i) => (
-          <Icon key={i} name="arka" size={14} className={i < hearts ? "text-arka-500" : "text-sogan-950"} />
-        ))}
-      </div>
+    <div className="flex items-center gap-1 text-xs text-mori-100" aria-label={`Kekuatan Penjaga ${hp} dari ${max}`}>
+      Penjaga
+      {Array.from({ length: max }, (_, i) => (
+        <span key={i} className={`h-2 w-4 rounded-sm ${i < hp ? "bg-terakota-700" : "bg-sogan-950"}`} />
+      ))}
     </div>
   );
 }

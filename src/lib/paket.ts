@@ -205,3 +205,9 @@ export function terimaPaketDariUrl(): Paket | null {
   window.history.replaceState(null, "", url.pathname + url.search + url.hash);
   return p;
 }
+
+/**
+ * Indeks soal untuk tiap tantangan Lembah Pahlawan (urutan lintasan).
+ * Dipakai bersama oleh store, komponen 3D, dan RPC server (kolom idx).
+ */
+export const IDX = { gerbangKeberanian: 0, simpangTiga: 1, jembatan: [2, 3], gerbangKejujuran: 4, penjaga: 5 } as const;

@@ -38,13 +38,17 @@ const KEYS_TOUCH: [IconName, string, string][] = [
 export function StartOverlay({ loading, touch }: { loading: boolean; touch: boolean }) {
   const phase = useGameStore((s) => s.phase);
   const start = useGameStore((s) => s.start);
+  const mode = useGameStore((s) => s.mode);
+  const kelas = useGameStore((s) => s.kelas);
   if (phase !== "ready" && phase !== "loading") return null;
   return (
     <Card label="Mulai">
-      <p className="text-xs tracking-[0.2em] text-mori-100/70">ARKA WORLD</p>
-      <h1 className="kilau-arka mt-1 font-judul text-3xl">Alun-Alun Arka</h1>
+      <p className="text-xs tracking-[0.2em] text-mori-100/70">{mode === "kelas" ? `KELAS · PIN ${kelas?.pin ?? ""}` : "ARKA WORLD · MODE LATIHAN"}</p>
+      <h1 className="kilau-arka mt-1 font-judul text-3xl">{mode === "kelas" ? (kelas?.judul ?? "Menghubungkan...") : "Alun-Alun Arka"}</h1>
       <p className="mt-3 text-sm leading-relaxed text-mori-100">
-        Jelajahi dunia, bicara dengan para tokoh, dan jawab pertanyaan untuk membuka jalan. Setiap jawaban benar menambah XP.
+        {mode === "kelas"
+          ? "Kamu akan menunggu di Alun-Alun bersama teman sekelas. Saat guru menekan Mulai, semua berangkat ke Lembah Pahlawan. Poinmu tampil di layar guru."
+          : "Jelajahi dunia, bicara dengan para tokoh, dan jawab pertanyaan untuk membuka jalan. Setiap jawaban benar menambah XP."}
       </p>
       <ul className="mt-4 grid gap-2 text-left text-sm">
         {(touch ? KEYS_TOUCH : KEYS_DESKTOP).map(([icon, key, what]) => (
@@ -57,11 +61,11 @@ export function StartOverlay({ loading, touch }: { loading: boolean; touch: bool
       </ul>
       <button
         type="button"
-        disabled={loading}
+        disabled={loading || (mode === "kelas" && !kelas)}
         onClick={start}
         className="mt-6 w-full rounded-xl bg-arka-500 py-3 text-lg font-bold text-sogan-950 shadow-lg transition hover:bg-arka-400 disabled:opacity-60"
       >
-        {loading ? "Memuat dunia..." : "Mulai Menjelajah"}
+        {loading ? "Memuat dunia..." : mode === "kelas" ? "Masuk ke Alun-Alun" : "Mulai Menjelajah"}
       </button>
     </Card>
   );
@@ -74,6 +78,7 @@ export function PauseMenu() {
   const setMuted = useGameStore((s) => s.setMuted);
   const world = useGameStore((s) => s.world);
   const enterWorld = useGameStore((s) => s.enterWorld);
+  const mode = useGameStore((s) => s.mode);
   if (phase !== "paused") return null;
   const btn = "flex w-full items-center justify-center gap-2 rounded-xl py-3 font-bold";
   return (
@@ -87,7 +92,7 @@ export function PauseMenu() {
           <Icon name={muted ? "bisu" : "suara"} />
           {muted ? "Suara mati" : "Suara hidup"}
         </button>
-        {world !== "alun-alun" && (
+        {world !== "alun-alun" && mode === "latihan" && (
           <button type="button" onClick={() => enterWorld("alun-alun")} className={`${btn} border-2 border-arka-500/60 text-mori-50 hover:bg-sogan-950`}>
             <Icon name="gapura" />
             Kembali ke Alun-Alun
@@ -109,7 +114,9 @@ export function CompleteScreen() {
   const world = useGameStore((s) => s.world);
   const earned = useGameStore((s) => s.newAchievements);
   const enterWorld = useGameStore((s) => s.enterWorld);
+  const hasilKelas = useGameStore((s) => s.hasilKelas);
   if (phase !== "complete") return null;
+  if (hasilKelas) return <HasilKelas />;
   const { level } = levelOf(xp);
   const total = WORLDS[world].coins.length;
   return (
@@ -176,6 +183,56 @@ function SalinHasil() {
       </button>
       {status === "manual" && <textarea readOnly value={teks} className="mt-2 h-24 w-full rounded-md bg-mori-50 p-2 text-xs text-sogan-950" onFocus={(e) => e.currentTarget.select()} />}
     </div>
+  );
+}
+
+/** Layar hasil mode kelas: peringkat & poin resmi dari server + papan 5 besar. */
+function HasilKelas() {
+  const hasil = useGameStore((s) => s.hasilKelas);
+  const kelas = useGameStore((s) => s.kelas);
+  const run = useGameStore((s) => s.run);
+  if (!hasil) return null;
+  return (
+    <Card label="Hasil kelas">
+      <Icon name={hasil.waktuHabis ? "jam" : "piala"} size={40} className="mx-auto text-arka-500" />
+      <p className="mt-2 text-xs tracking-[0.2em] text-mori-100/70">{hasil.waktuHabis ? "KELAS BERAKHIR" : "PENJAGA CANDI DIKALAHKAN"}</p>
+      <h2 className="kilau-arka mt-1 font-judul text-3xl">{hasil.waktuHabis ? "Terima kasih sudah berjuang" : hasil.rank > 0 ? `Selesai urutan ke-${hasil.rank}` : "Selesai"}</h2>
+      <dl className="mt-5 grid grid-cols-3 gap-2 text-sm" data-testid="hasil-kelas">
+        <Stat label="Poin" value={String(kelas?.score && kelas.score > hasil.score ? kelas.score : hasil.score)} />
+        <Stat label="Bonus finis" value={hasil.bonus > 0 ? `+${hasil.bonus}` : "-"} />
+        <Stat label="Benar sekali coba" value={`${run.firstTry}/${run.answered}`} />
+      </dl>
+      {kelas && kelas.top.length > 0 && (
+        <ol className="mt-4 grid gap-1 text-left text-sm">
+          {kelas.top.map((p, i) => (
+            <li key={`${p.nickname}${i}`} className={`flex items-center gap-3 rounded-lg px-3 py-1.5 ${p.me ? "border border-arka-500 bg-sogan-900" : "bg-sogan-950/50"}`}>
+              <span className="w-5 font-bold text-arka-500">{i + 1}</span>
+              <span className="flex-1 truncate text-mori-50">{p.nickname}</span>
+              <span className="font-semibold text-mori-50">{p.score}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+      <p className="mt-3 text-sm text-mori-100/75">Lihat papan peringkat lengkap di layar guru.</p>
+      <Link href="/" className="mt-5 flex items-center justify-center gap-2 rounded-xl bg-arka-500 py-3 font-bold text-sogan-950 hover:bg-arka-400">
+        <Icon name="rumah" />
+        Menu utama
+      </Link>
+    </Card>
+  );
+}
+
+/** Token kelas tidak berlaku lagi (dikeluarkan guru atau data kelas dihapus). */
+export function SesiBerakhir({ pesan }: { pesan: string }) {
+  return (
+    <Card label="Sesi kelas berakhir">
+      <Icon name="salah" size={36} className="mx-auto text-arka-500" />
+      <p className="mt-3 text-mori-50">{pesan}</p>
+      <Link href="/" className="mt-5 flex items-center justify-center gap-2 rounded-xl bg-arka-500 py-3 font-bold text-sogan-950 hover:bg-arka-400">
+        <Icon name="rumah" />
+        Menu utama
+      </Link>
+    </Card>
   );
 }
 

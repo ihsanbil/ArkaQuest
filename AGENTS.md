@@ -4,99 +4,103 @@ Baca file ini **sebelum** mengubah apa pun. File ini merangkum keputusan yang su
 
 ## 1. Konteks Proyek
 
-- **ArkaQuest** (repo `project-arsa`): kuis kelas sebagai *obstacle course* 3D di browser. Guru membuat kuis & room; siswa bergabung dengan PIN dan menjawab soal di **Gapura Soal** sepanjang lintasan **"Jalan Para Pahlawan"**.
-- Dibuat untuk **PADECO 2026 — Cabang Vibe Coding**. Tema: *"Generasi Berkarakter, Wujudkan Semangat Lewat Karya Digital"* (studi kasus Pahlawan) + tema proyek **Produktivitas**.
+- **ArkaQuest** (package `project-arsa`): kuis kelas yang dimainkan sebagai petualangan 3D. **Guru** menulis kuis, membuka kelas dengan PIN, dan memantau poin seluruh siswa secara live di layar proyektor (monitor). **Siswa** bergabung dengan PIN tanpa akun dan menjawab soal sebagai tantangan di dunia **Lembah Pahlawan**. Ada juga **Mode Latihan** tanpa server.
+- Dibuat untuk **PADECO 2026, Cabang Vibe Coding**. Tema: *"Generasi Berkarakter, Wujudkan Semangat Lewat Karya Digital"* (studi kasus Pahlawan) + tema proyek **Produktivitas** (efisiensi kerja guru: kuis sekali tulis, penilaian & rekap otomatis, monitor live).
 - **Tenggat pengumpulan: 23 Des 2026, 23.59 WIB.** Code freeze 23 Des 18.00 WIB. Setelah itu **jangan push fitur ke branch yang dinilai**.
-- Bahasa UI, komentar kode, dan dokumen: **Bahasa Indonesia**. Nama variabel/fungsi: Inggris.
+- Bahasa UI, komentar kode, dan dokumen: **Bahasa Indonesia**. Nama variabel/fungsi boleh Inggris atau Indonesia, konsisten per modul.
 
 ## 2. Aturan yang Tidak Boleh Dilanggar
 
 1. **100 % gratis, tanpa fitur AI di produk.** Jangan menambah layanan berbayar, API AI (OpenAI, Gemini, Claude, dll.), atau dependensi yang butuh kartu kredit. Layanan yang dipakai: Vercel Hobby, Supabase Free, GitHub Actions.
-2. **Kunci jawaban tidak pernah dikirim ke browser pemain.** Pemain mendapat soal hanya dari RPC `open_gate` (tanpa `correct_index`). Di Mode Latihan (`LocalBackend`) kunci memang ada di klien; itu diterima karena tanpa skor resmi.
-3. **Skor hanya diubah oleh server.** Semua perubahan gameplay lewat RPC `SECURITY DEFINER` di `supabase/migrations/`. Jangan menambah policy `INSERT/UPDATE` untuk pemain dan jangan menghitung skor resmi di klien.
-4. **Pemain tidak memakai Supabase Auth.** Login anonim Supabase dibatasi 30/jam per IP (satu kelas = satu IP). Pemain memakai *player token* dari `join_room`, disimpan di `localStorage`; DB hanya menyimpan hash SHA-256. Guru memakai email + password.
-5. **Hemat kuota Realtime (Free: 100 pesan/detik, kirim + terima dihitung).**
-   - Skor, status room, leaderboard, lobi → **polling HTTP `get_room_state`** (±3 detik).
-   - Realtime hanya untuk posisi kosmetik pemain lain lewat **relay host** dengan periode ≥ 2 detik (rumus di `docs/03` §6).
-   - **Jangan** memakai Presence atau Postgres Changes, dan jangan broadcast posisi per pemain ke semua klien.
-6. **Orisinalitas.** Semua kode ditulis selama 17–23 Des 2026; jangan menyalin kode proyek lain. Aset pihak ketiga hanya yang berlisensi bebas (CC0) **dan** wajib dicatat di `README.md` + `public/models/characters/CREDITS.md`.
-7. **Performa mobile adalah syarat, bukan bonus.** Target ≥ 30 FPS di Android kelas bawah. Lihat aturan §4.
+2. **Anti "AI slop".** Tanpa emoji di UI maupun dokumen; pakai ikon SVG dari `components/ui/Icon.tsx`. Teks harus spesifik dan bermakna, bukan kalimat pengisi generik.
+3. **Kunci jawaban tidak pernah dikirim ke browser siswa di kelas live.** Siswa mendapat soal hanya dari RPC `get_question` (tanpa `correct_index`, urutan pilihan diacak per siswa). Jawaban benar baru ditunjukkan setelah benar atau 2 kali salah. Di Mode Latihan (`PenilaiLatihan`) kunci memang ada di klien; itu diterima karena tanpa skor resmi.
+4. **Poin hanya diubah oleh server.** Semua perubahan permainan kelas lewat RPC `SECURITY DEFINER` di `supabase/migrations/`. Jangan menambah policy `INSERT/UPDATE` untuk klien dan jangan menghitung poin resmi di klien.
+5. **Siswa tidak memakai Supabase Auth.** Login anonim Supabase dibatasi 30/jam per IP (satu kelas = satu IP). Siswa memakai *player token* dari `join_room`, disimpan di `localStorage` (`arka:kelas`); DB hanya menyimpan hash SHA-256. Guru memakai email + kata sandi.
+6. **Hemat kuota Realtime: tidak dipakai sama sekali.** Status kelas, poin, peringkat, dan monitor guru lewat **polling HTTP** (`get_room_state` / `room_monitor`, ±3 detik). Jangan memakai Presence, Broadcast, atau Postgres Changes tanpa persetujuan.
+7. **Orisinalitas.** Semua kode ditulis selama 17–23 Des 2026; jangan menyalin kode proyek lain. Aset pihak ketiga hanya yang berlisensi bebas (CC0) **dan** wajib dicatat di `README.md` + `public/models/characters/CREDITS.md`.
+8. **Desktop dulu, HP tetap jalan.** Target utama laptop sekolah; HP harus tetap bisa dimainkan (joystick virtual, tier kualitas `low`).
 
 ## 3. Arsitektur Singkat
 
 ```
-src/app/                 page.tsx (join + Mode Latihan) · host/ (guru) · play/[roomId]/ (arena)
-src/components/canvas/   GameScene, Player, Character, RemotePlayers, LevelTrack, QuizGate, Checkpoint, Podium
-src/components/ui/       QuizModal, VirtualJoystick, LeaderboardHUD, BatikPattern, HUD
-src/store/useGameStore   Zustand: phase, me, progress, activeQuiz, input, quality
-src/lib/backend/         GameBackend interface → LocalBackend (latihan) | SupabaseBackend (kelas)
-src/lib/level/           definisi level "Jalan Para Pahlawan" (data, bukan file model)
+src/app/                 page.tsx (menu: gabung PIN + Mode Latihan) · petualangan/ (dunia 3D)
+                         guru/ (Ruang Guru) · guru/kelas?id= (monitor) · guru/latihan (paket latihan lokal)
+src/components/Adventure.tsx   memuat dunia, polling status kelas, keyboard global
+src/components/canvas/   GameScene, Player, Character, Terrain, Environment, Interactives
+src/components/ui/       HUD, Panels (soal/dialog), Overlays (mulai, jeda, hasil), MainMenu, Icon, BatikPattern
+src/components/guru/     RuangGuru (login, kuis, buka kelas), MonitorKelas, LatihanGuru
+src/store/useGameStore   Zustand: fase, dunia, soal, progres tantangan, kuis aktif, info kelas
+src/lib/penilai.ts       Penilai: PenilaiLatihan (lokal) | PenilaiKelas (RPC) — store tidak tahu bedanya
+src/lib/paket.ts         format teks kuis, paket bawaan, pemetaan soal → tantangan (IDX)
+src/lib/kelas.ts · guru.ts · supabase.ts   akses Supabase (siswa / guru / klien + pesan galat)
+src/lib/world/worlds.ts  definisi dunia (data, bukan file model)
 src/lib/audio.ts         bunyi gamelan disintesis Web Audio (tanpa file audio)
 supabase/migrations/     skema + RLS + RPC (sumber kebenaran aturan main)
-public/models/characters KayKit CC0, dioptimasi: <karakter>.glb (mesh+rig) + animations.glb (klip bersama)
-tools/                   skrip optimasi aset
+public/models/characters KayKit CC0, dioptimasi
 ```
 
-- Komponen 3D **tidak boleh** bergantung langsung pada Supabase. Semua akses jaringan lewat `GameBackend`.
-- Menukar `LocalBackend` ↔ `SupabaseBackend` tidak boleh mengubah komponen di `components/canvas/`.
+- Komponen 3D **tidak boleh** memanggil Supabase. Semua akses jaringan lewat `Penilai` / `lib/kelas.ts` dari store atau `Adventure.tsx`.
+- Menukar `PenilaiLatihan` ↔ `PenilaiKelas` tidak boleh mengubah komponen di `components/canvas/`.
+- Pemetaan soal ke tantangan (`IDX` di `lib/paket.ts`): Gerbang Keberanian = soal 0, Simpang Tiga = 1, Jembatan = 2 dan 3, Gerbang Kejujuran = 4, Penjaga Candi = 5 sampai akhir. Soal dikerjakan **berurutan**; server menolak soal yang belum terbuka.
 
 ## 4. Konvensi Kode 3D (React Three Fiber)
 
 - **Jangan `setState`/`set()` Zustand di dalam `useFrame`** untuk data per-frame. Baca input lewat `useGameStore.getState()` dan simpan posisi di `ref`.
 - Jangan membuat objek baru per frame. Gunakan ulang `Vector3`/`Quaternion` yang dideklarasikan di level modul.
-- Pemain lokal: Rapier `KinematicCharacterController`. Collider lintasan: primitif (`cuboid`), **bukan** trimesh. Gate, checkpoint, dan kill zone: **cek posisi** di `useFrame` Player (bukan sensor Rapier: body kinematik tidak memicu event sensor tanpa `ActiveCollisionTypes` khusus, dan cek posisi lebih murah serta mudah dijelaskan).
-- Pemain lain **tidak masuk dunia fisika**; hanya karakter yang diinterpolasi.
-- Karakter: muat dengan `useGLTF` (meshopt aktif), `SkeletonUtils.clone` per instance, klip dari `animations.glb`. Nama klip yang tersedia: `Unarmed_Idle, Running_A, Walking_A, Jump_Start, Jump_Idle, Jump_Land, Hit_A, Cheer, Death_A, Interact, Sit_Floor_Idle`. Klip lain **tidak ada**; untuk menambahnya, jalankan ulang `tools/optimize-characters.mjs`.
+- Pemain: Rapier `KinematicCharacterController`. Collider: primitif (`cuboid`), **bukan** trimesh. Interaksi, portal, jalur, pijakan, dan kill zone: **cek posisi** di `useFrame` Player (bukan sensor Rapier).
+- Karakter: muat dengan `useGLTF` (meshopt aktif), `SkeletonUtils.clone` per instance, klip dari `animations.glb`. Klip yang tersedia: `Unarmed_Idle, Running_A, Walking_A, Jump_Start, Jump_Idle, Jump_Land, Hit_A, Cheer, Death_A, Interact, Sit_Floor_Idle`. Klip lain **tidak ada**; untuk menambahnya, jalankan ulang `tools/optimize-characters.mjs`.
 - Bayangan real-time hanya di tier `high`. Tanpa post-processing di tier `low`/`mid`.
-- Halaman `/` tidak boleh mengimpor three.js. Canvas dimuat dengan `dynamic(..., { ssr: false })`.
+- Halaman `/` tidak boleh mengimpor three.js. Canvas dan halaman guru dimuat dengan `dynamic(..., { ssr: false })`.
+- Aturan React Compiler (ESLint): jangan `setState` sinkron di dalam effect; pakai `useSyncExternalStore` atau callback asinkron.
 
 ## 5. Desain Visual (jangan diganti tanpa persetujuan)
 
 | Token Tailwind | Hex | Pemakaian |
 |---|---|---|
-| `sogan-950` / `sogan-900` | `#2C1A11` / `#3B2314` | frame, header, panel gelap, **teks di atas emas** |
+| `sogan-950` / `sogan-900` | `#2C1A11` / `#3B2314` | panel gelap, header, **teks di atas emas** |
 | `kayu-700` / `kayu-600` | `#6B4423` / `#8B5A2B` | tombol sekunder, kartu |
-| `mori-50` / `mori-100` | `#F5EFE6` / `#EAE0D5` | latar modal soal |
-| `arka-500` / `arka-400` | `#D4AF37` / `#E09F3E` | aksen, skor, CTA, glow |
+| `mori-50` / `mori-100` | `#F5EFE6` / `#EAE0D5` | latar panel soal |
+| `arka-500` / `arka-400` | `#D4AF37` / `#E09F3E` | aksen, poin, CTA |
 | `pisang-700` | `#2D6A4F` | jawaban benar |
 | `terakota-700` | `#9B2226` | jawaban salah |
 
 - **Teks putih di atas emas dilarang** (kontras 2,1:1). Gunakan `sogan-950`.
-- Ornamen batik (Kawung di modal soal, Parang saat salah/cooldown) berupa SVG di kode, opacity 5–8 %.
-- Dunia 3D: golden hour `#FFE4B5`, fog krem `#F3E5AB`, kayu jati/terakota/batu candi dengan lis emas.
+- Ornamen batik (Kawung, Parang) berupa SVG di kode, opacity 4–8 %.
+- Dunia 3D: warna-warni cerah bergaya low-poly; UI bernuansa batik sogan + emas.
 
-## 6. Aturan Gameplay (sumber: `docs/02-gdd.md`)
+## 6. Aturan Permainan (sumber: `docs/02-gdd.md`)
 
-- Gate dibuka **berurutan**; finis hanya setelah semua gate benar.
-- Benar → gapura terbuka, speed boost +30 % selama 4 detik, checkpoint tersimpan.
-- Salah → terpental ±3 m, cooldown `5 + 2 × (percobaan − 1)` detik (maks. 11).
-- Poin = `points × (1 − 0,5 × min(waktu/batas, 1)) × faktor_percobaan(1 / 0,5 / 0,25)` + bonus streak `min(streak, 5) × 100` (hanya percobaan pertama). Bonus finis 500/300/200/100.
-- **Rumus di klien (LocalBackend) harus identik dengan `submit_answer` di SQL.**
+- Kuis: **8–12 soal, tepat 3 pilihan** per soal.
+- Kelas live: semua siswa berangkat bersama saat guru menekan Mulai (hitung mundur 5 detik). Kelas berakhir saat semua finis, waktu habis, atau guru menekan Akhiri.
+- Poin soal (server, `submit_answer`): `100 × faktor_percobaan (1 / 0,5 / 0,25)` + bonus beruntun `min(streak_sebelumnya, 5) × 20` (hanya percobaan pertama). Salah: 0 poin, streak kembali 0, jeda 2 detik sebelum boleh menjawab lagi. Jawaban benar ditunjukkan setelah 2 kali salah.
+- Bonus finis (`reach_finish`): 300 / 200 / 100 untuk tiga pertama, lalu 50.
+- Mode Latihan memakai XP (30 / 15 / 5 per soal), bukan poin kelas, dan menyimpan laporan belajar di perangkat.
+- **Konstanta jeda salah di klien (`JEDA_SALAH_MS`) harus sama dengan `cooldown_until` di SQL.**
 
 ## 7. Database
 
-- Ubah skema **hanya** dengan file migrasi baru `supabase/migrations/NNNN_*.sql`. Jangan mengedit migrasi yang sudah diterapkan ke proyek Supabase.
-- Setiap RPC baru: `security definer`, `set search_path = ''`, nama tabel ditulis lengkap `public.x`, `grant execute` eksplisit, error berupa kode string (`'ROOM_NOT_FOUND'`, dst.).
-- Setelah mengubah SQL, uji di Postgres lokal (lihat skenario di `docs/03` §7).
+- Ubah skema **hanya** dengan file migrasi baru `supabase/migrations/NNNN_*.sql`. `0001_init.sql` **sudah diterapkan** ke proyek Supabase: jangan diedit lagi.
+- Setiap RPC baru: `security definer`, `set search_path = ''`, nama tabel ditulis lengkap `public.x`, `grant execute` eksplisit, error berupa kode string (`'ROOM_NOT_FOUND'`, dst.) yang diterjemahkan di `pesanGalat()` (`lib/supabase.ts`).
+- Setelah mengubah SQL, uji di Postgres lokal (skenario di `docs/03` §7).
 
 ## 8. Alur Kerja
 
 - Branch kerja: lihat instruksi sesi. Jangan push ke `main` tanpa izin pemilik.
 - Sebelum commit: `npm run lint` dan `npm run build` harus lolos.
 - Perubahan yang menyentuh aturan di §2–§7 → perbarui juga dokumen di `docs/` pada commit yang sama.
-- Jangan commit `.env*` atau kunci rahasia. Hanya `NEXT_PUBLIC_SUPABASE_URL` dan publishable/anon key yang boleh ada di klien.
+- Jangan commit `.env.local` atau kunci rahasia. Hanya `NEXT_PUBLIC_SUPABASE_URL` dan publishable/anon key yang boleh ada di klien. `.env.example` boleh di-commit (hanya placeholder).
 - Pemilik proyek harus bisa **menjelaskan setiap baris kode** saat code review juri, jadi utamakan kode yang sederhana dan diberi komentar daripada yang pintar tapi gelap.
 
 ## 9. Dokumen Rujukan
 
 | Dokumen | Isi |
 |---|---|
-| `docs/00-kesesuaian-padeco.md` | aturan lomba, checklist berkas, kebijakan gratis |
+| `docs/00-kesesuaian-padeco.md` | aturan lomba, checklist berkas, kebijakan gratis, tema |
 | `docs/01-arsitektur-sistem.md` | arsitektur, folder, store, keamanan |
-| `docs/02-gdd.md` | game design, skor, alur layar, visual & audio |
+| `docs/02-gdd.md` | dunia, tantangan, poin, alur layar guru & siswa |
 | `docs/03-skema-database.md` | tabel, RLS, kontrak RPC, anggaran kuota |
-| `docs/04-optimasi-performa.md` | anggaran performa mobile |
-| `docs/05-roadmap.md` | sprint harian 18–23 Des & prioritas P0/P1/P2 |
+| `docs/04-optimasi-performa.md` | anggaran performa |
+| `docs/05-roadmap.md` | sprint harian 18–23 Des & prioritas |
 
 <!-- BEGIN:nextjs-agent-rules -->
 

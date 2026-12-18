@@ -4,9 +4,12 @@
 // Data profil dibaca dari localStorage lewat useSyncExternalStore (aman untuk SSR).
 
 import Link from "next/link";
-import { useEffect, useSyncExternalStore } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { CHARACTERS, DEFAULT_CHARACTER, getSavedCharacter, saveCharacter, subscribeCharacter } from "@/lib/characters";
+import { gabungKelas } from "@/lib/kelas";
 import { namaPemain } from "@/lib/laporan";
+import { pesanGalat, supabase } from "@/lib/supabase";
 import { PAKET_BAWAAN, paketAktif, terimaPaketDariUrl } from "@/lib/paket";
 import { ACHIEVEMENTS, EMPTY_PROFILE, type AchievementId, levelOf, profileSnapshot, subscribeProfile } from "@/lib/progress";
 import { Icon } from "./Icon";
@@ -85,17 +88,21 @@ export function MainMenu() {
         <p className="mt-1 text-center text-xs text-mori-100/70">{CHARACTERS.find((c) => c.id === character)?.peran}</p>
       </section>
 
+      {supabase && <GabungKelas nama={nama} character={character} />}
+
       <Link
         href="/petualangan"
-        className="flex items-center justify-center gap-2 rounded-2xl bg-arka-500 py-4 text-lg font-bold text-sogan-950 shadow-lg shadow-arka-500/20 transition hover:bg-arka-400"
+        className={`flex items-center justify-center gap-2 rounded-2xl py-3 font-bold transition ${
+          supabase ? "border-2 border-arka-500 text-arka-500 hover:bg-sogan-900" : "bg-arka-500 py-4 text-lg text-sogan-950 shadow-lg hover:bg-arka-400"
+        }`}
       >
         <Icon name="gapura" size={22} />
-        {profile.xp > 0 ? "Lanjutkan Petualangan" : "Mulai Petualangan"}
+        Mode Latihan (main sendiri)
       </Link>
 
       <Link href="/guru" className="flex items-center justify-center gap-2 rounded-2xl border-2 border-arka-500/60 py-3 font-bold text-mori-50 transition hover:bg-sogan-900">
         <Icon name="pena" />
-        Ruang Guru: buat soal & lihat rekap
+        Ruang Guru
       </Link>
 
       <section aria-label="Pencapaian">
@@ -113,5 +120,57 @@ export function MainMenu() {
         </ul>
       </section>
     </div>
+  );
+}
+
+/** Gabung kelas live dengan PIN dari layar guru. */
+function GabungKelas({ nama, character }: { nama: string; character: Parameters<typeof gabungKelas>[2] }) {
+  const router = useRouter();
+  const [pin, setPin] = useState("");
+  const [status, setStatus] = useState<{ sibuk: boolean; galat: string | null }>({ sibuk: false, galat: null });
+
+  const gabung = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!nama.trim()) return setStatus({ sibuk: false, galat: "Tulis namamu dulu di atas." });
+    setStatus({ sibuk: true, galat: null });
+    try {
+      await gabungKelas(pin, nama, character);
+      router.push("/petualangan?kelas=1");
+    } catch (err) {
+      setStatus({ sibuk: false, galat: pesanGalat(err) });
+    }
+  };
+
+  return (
+    <form onSubmit={gabung} className="panel-sogan p-3" aria-label="Gabung kelas">
+      <label htmlFor="pin" className="text-sm text-mori-100/80">
+        Gabung kelas dengan PIN dari layar guru
+      </label>
+      <div className="mt-2 flex gap-2">
+        <input
+          id="pin"
+          value={pin}
+          onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 6))}
+          inputMode="numeric"
+          autoComplete="off"
+          placeholder="000000"
+          className="w-full rounded-xl bg-mori-50 px-3 py-3 text-center font-judul text-2xl tracking-[0.4em] text-sogan-950 placeholder:text-sogan-950/25"
+          data-testid="pin"
+        />
+        <button
+          type="submit"
+          disabled={pin.length !== 6 || status.sibuk}
+          className="flex shrink-0 items-center gap-2 rounded-xl bg-arka-500 px-5 text-lg font-bold text-sogan-950 hover:bg-arka-400 disabled:opacity-50"
+        >
+          <Icon name="gapura" />
+          {status.sibuk ? "..." : "Gabung"}
+        </button>
+      </div>
+      {status.galat && (
+        <p className="mt-2 text-sm text-[#E5989B]" role="alert">
+          {status.galat}
+        </p>
+      )}
+    </form>
   );
 }

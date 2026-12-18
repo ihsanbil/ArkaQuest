@@ -1,9 +1,9 @@
-// Ruang Guru: buat paket soal, bagikan ke siswa, dan rekap hasil. Tanpa three.js.
+// Ruang Guru: masuk, kelola kuis, buka kelas live. Tanpa three.js.
 import type { Metadata } from "next";
-import { GuruLoader } from "@/components/guru/GuruLoader";
+import { HanyaBrowser } from "@/components/guru/GuruLoader";
 
 export const metadata: Metadata = { title: "Ruang Guru · ArkaQuest" };
 
 export default function GuruPage() {
-  return <GuruLoader />;
+  return <HanyaBrowser halaman="ruang" />;
 }

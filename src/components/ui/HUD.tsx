@@ -6,6 +6,8 @@
 //  - atas tengah: papan soal saat berada di Simpang Tiga / Jembatan Persatuan
 //  - bawah tengah: prompt interaksi, toast, kartu fakta
 
+import { useEffect, useState } from "react";
+import { IDX } from "@/lib/paket";
 import { levelOf } from "@/lib/progress";
 import { BRIDGE, WORLDS } from "@/lib/world/worlds";
 import { useShallow } from "zustand/react/shallow";
@@ -21,14 +23,80 @@ export function HUD() {
   return (
     <div className="pointer-events-none absolute inset-0 z-20">
       <div className="flex items-start justify-between gap-3 p-3 pt-[calc(0.75rem+env(safe-area-inset-top))]">
-        <ProfileBadge />
+        <div className="flex flex-col gap-2">
+          <ProfileBadge />
+          <KelasBadge />
+        </div>
         <QuestTracker />
       </div>
+      <HitungMundur />
       {!busy && <ZoneQuestion />}
       <div className="absolute inset-x-0 bottom-[calc(1.25rem+env(safe-area-inset-bottom))] flex flex-col items-center gap-2 px-4">
         <FactCard />
         <Toast />
         {!busy && <InteractPrompt />}
+      </div>
+    </div>
+  );
+}
+
+/** Detik tersisa sampai waktu `target` (ms lokal), diperbarui tiap 250 ms. */
+function useSisaDetik(target: number | null) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (target === null) return;
+    const t = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(t);
+  }, [target]);
+  return target === null ? null : Math.ceil((target - now) / 1000);
+}
+
+/** Mode kelas: poin resmi dari server, peringkat, dan sisa waktu kelas. */
+function KelasBadge() {
+  const kelas = useGameStore((s) => s.kelas);
+  const sisa = useSisaDetik(kelas?.status === "playing" ? kelas.selesai : null);
+  if (!kelas) return null;
+  return (
+    <div className="panel-sogan flex items-center gap-3 px-3 py-2 text-sm" data-testid="badge-kelas">
+      <div>
+        <div className="text-[11px] text-mori-100/70">Poin</div>
+        <div className="font-bold text-arka-500" data-testid="poin">{kelas.score}</div>
+      </div>
+      <div className="border-l border-arka-500/30 pl-3">
+        <div className="text-[11px] text-mori-100/70">Peringkat</div>
+        <div className="font-bold text-mori-50">
+          {kelas.rank > 0 ? `${kelas.rank}/${kelas.total}` : "-"}
+        </div>
+      </div>
+      <div className="border-l border-arka-500/30 pl-3">
+        <div className="text-[11px] text-mori-100/70">{kelas.status === "lobby" ? "PIN" : "Sisa waktu"}</div>
+        <div className="flex items-center gap-1 font-bold text-mori-50">
+          {kelas.status === "lobby" ? (
+            kelas.pin
+          ) : sisa !== null && sisa > 0 ? (
+            <>
+              <Icon name="jam" size={14} className="text-arka-500" />
+              {Math.floor(sisa / 60)}:{String(sisa % 60).padStart(2, "0")}
+            </>
+          ) : (
+            "-"
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Angka besar 5..1 sebelum kelas dimulai. */
+function HitungMundur() {
+  const mulai = useGameStore((s) => (s.kelas?.status === "playing" ? s.kelas.mulai : null));
+  const sisa = useSisaDetik(mulai);
+  if (sisa === null || sisa <= 0 || sisa > 10) return null;
+  return (
+    <div className="absolute inset-0 grid place-items-center" role="status" aria-live="assertive">
+      <div className="text-center">
+        <p className="font-judul text-xl text-mori-50 drop-shadow">Berangkat ke Lembah Pahlawan</p>
+        <p className="kilau-arka font-judul text-8xl drop-shadow-lg">{sisa}</p>
       </div>
     </div>
   );
@@ -95,19 +163,19 @@ function ZoneQuestion() {
   const zone = useGameStore((s) => s.zone);
   const pathSolved = useGameStore((s) => s.pathSolved);
   const bridgeRow = useGameStore((s) => s.bridgeRow);
-  const tantangan = useGameStore((s) => s.tantangan);
-  const bank = useGameStore((s) => s.bank);
-  let soalId: string | null = null;
+  const soalList = useGameStore((s) => s.soal);
+  let idx: number | null = null;
   let hint = "";
   if (zone === "simpang" && !pathSolved) {
-    soalId = tantangan.simpangTiga;
+    idx = IDX.simpangTiga;
     hint = "Masuki jalur dengan jawaban yang benar. Jalur yang salah akan runtuh.";
   } else if (zone === "jembatan" && bridgeRow < BRIDGE.rows.length) {
-    soalId = tantangan.jembatan[bridgeRow];
+    idx = IDX.jembatan[bridgeRow];
     hint = `Lompat ke pijakan yang benar (${bridgeRow + 1}/${BRIDGE.rows.length}).`;
   }
-  if (!soalId) return null;
-  const soal = bank[soalId];
+  if (idx === null) return null;
+  const soal = soalList[idx];
+  if (!soal) return null;
   return (
     <div className="absolute inset-x-0 top-24 flex justify-center px-4" role="status" data-testid="papan-soal">
       <div className="panel-mori max-w-xl px-5 py-3 text-center">

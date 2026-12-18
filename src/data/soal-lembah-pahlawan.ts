@@ -1,5 +1,6 @@
 // Soal wilayah "Lembah Pahlawan" untuk siswa SD.
-// Pilihan jawaban sengaja pendek agar terbaca di papan/gapura 3D.
+// Tepat 3 pilihan per soal (Simpang Tiga & Jembatan punya 3 lajur), sengaja pendek
+// agar terbaca di papan/gapura 3D.
 // `fakta` ditampilkan setelah soal terjawab: pemain tetap belajar walau sempat salah.
 // Semua fakta sudah dicek: tanggal & nama sesuai sumber sejarah umum (buku IPS SD).
 
@@ -15,7 +16,7 @@ export const SOAL: Record<string, Soal> = {
   proklamasi: {
     id: "proklamasi",
     prompt: "Siapa yang membacakan teks Proklamasi Kemerdekaan pada 17 Agustus 1945?",
-    choices: ["Ir. Soekarno", "Ki Hajar Dewantara", "Sutan Sjahrir", "Bung Tomo"],
+    choices: ["Ir. Soekarno", "Ki Hajar Dewantara", "Bung Tomo"],
     correctIndex: 0,
     fakta: "Ir. Soekarno membacakan Proklamasi didampingi Mohammad Hatta di Jalan Pegangsaan Timur 56, Jakarta.",
   },
@@ -43,7 +44,7 @@ export const SOAL: Record<string, Soal> = {
   cutNyakDhien: {
     id: "cutNyakDhien",
     prompt: "Pahlawan perempuan dari Aceh yang memimpin perlawanan terhadap Belanda adalah ...",
-    choices: ["R.A. Kartini", "Cut Nyak Dhien", "Dewi Sartika", "Martha C. Tiahahu"],
+    choices: ["R.A. Kartini", "Cut Nyak Dhien", "Dewi Sartika"],
     correctIndex: 1,
     fakta: "Cut Nyak Dhien terus berjuang walaupun suaminya, Teuku Umar, gugur dalam perang.",
   },

@@ -173,7 +173,11 @@ export function Player({ world }: { world: World }) {
       for (const portal of world.portals) {
         const d = Math.hypot(x - portal.pos[0], z - portal.pos[2]);
         if (d < 1.4) {
-          if (portal.worldId) return s.enterWorld(portal.worldId);
+          if (portal.worldId) {
+            if (p.portalWarned === portal.id) continue; // sudah diberi tahu; tunggu menjauh
+            p.portalWarned = portal.id;
+            return s.masukPortal(portal.worldId);
+          }
           if (p.portalWarned !== portal.id) {
             p.portalWarned = portal.id;
             s.showToast(`${portal.nama} masih tertutup. Wilayah ini sedang disiapkan.`);

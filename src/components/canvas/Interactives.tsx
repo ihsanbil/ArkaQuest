@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import type { CharacterId } from "@/lib/characters";
 import { BRIDGE, GATE_HALF_OPENING, PATHS, type Vec3, type World } from "@/lib/world/worlds";
+import { IDX } from "@/lib/paket";
 import { useGameStore } from "@/store/useGameStore";
 import { Character, type AnimName } from "./Character";
 import { playerPos } from "./Player";
@@ -154,7 +155,8 @@ export function UnlockGate({ z, name, open }: { z: number; name: string; open: b
 export function PathFork() {
   const collapsed = useGameStore((s) => s.pathCollapsed);
   const solved = useGameStore((s) => s.pathSolved);
-  const soal = useGameStore((s) => s.bank[s.tantangan.simpangTiga]);
+  const soal = useGameStore((s) => s.soal[IDX.simpangTiga]);
+  const kunci = useGameStore((s) => s.kunci[IDX.simpangTiga]);
   return (
     <>
       {PATHS.xs.map((x, i) => (
@@ -163,7 +165,7 @@ export function PathFork() {
             pos={[x, -1, (PATHS.fragileFrom + PATHS.fragileTo) / 2]}
             size={[PATHS.width, 2, PATHS.fragileFrom - PATHS.fragileTo]}
             collapsed={collapsed.includes(i)}
-            glow={solved && i === soal.correctIndex}
+            glow={solved && i === kunci}
             color="#D7A96B"
           />
           {/* Gapura kecil berpapan jawaban di mulut jalur */}
@@ -178,7 +180,7 @@ export function PathFork() {
             </mesh>
             <Label position={[0, 3.7, 0]} tone={collapsed.includes(i) ? "redup" : "kayu"}>
               <b>{LETTERS[i]}</b>
-              {soal.choices[i]}
+              {soal?.choices[i] ?? "..."}
             </Label>
           </group>
         </group>
@@ -227,25 +229,25 @@ function FragileSlab({ pos, size, collapsed, glow, color }: { pos: Vec3; size: V
 export function KnowledgeBridge() {
   const row = useGameStore((s) => s.bridgeRow);
   const fallen = useGameStore((s) => s.bridgeFallen);
-  const bank = useGameStore((s) => s.bank);
-  const jembatan = useGameStore((s) => s.tantangan.jembatan);
+  const soalList = useGameStore((s) => s.soal);
+  const kunci = useGameStore((s) => s.kunci);
   return (
     <>
       {BRIDGE.rows.map((rz, r) => {
-        const soal = bank[jembatan[r]];
+        const soal = soalList[IDX.jembatan[r]];
         return BRIDGE.xs.map((bx, c) => (
           <group key={`${r}-${c}`}>
             <FragileSlab
               pos={[bx, -0.3, rz]}
               size={[BRIDGE.size, 0.6, BRIDGE.size]}
               collapsed={fallen.includes(`${r}-${c}`)}
-              glow={r < row && c === soal.correctIndex}
+              glow={r < row && c === kunci[IDX.jembatan[r]]}
               color="#C9A36B"
             />
             {r === row && !fallen.includes(`${r}-${c}`) && (
               <Label position={[bx, 1.6, rz]}>
                 <b>{LETTERS[c]}</b>
-                {soal.choices[c]}
+                {soal?.choices[c] ?? "..."}
               </Label>
             )}
           </group>

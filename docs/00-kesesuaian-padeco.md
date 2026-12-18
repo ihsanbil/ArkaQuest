@@ -7,10 +7,10 @@ Sumber: *Petunjuk Teknis PADECO 2026* dan *Notulen Technical Meeting 16 Desember
 | Tahap | Tanggal | Dampak ke proyek |
 |---|---|---|
 | Masa pengerjaan | 17–23 Des 2026 | Seluruh kode ditulis baru di periode ini. Commit pertama repo: 18 Des 2026. |
-| **Batas pengumpulan** | **23 Des 2026, 23.59 WIB** | Target *code freeze* 23 Des pukul 18.00 WIB, menyisakan waktu untuk video & formulir. |
-| Penilaian tahap 1 (daring) | 24–25 Des | Link deployment **harus hidup** dan bisa dicoba juri tanpa akun. |
+| **Batas pengumpulan** | **23 Des 2026, 23.59 WIB** | *Code freeze* 23 Des pukul 18.00 WIB, menyisakan waktu untuk video & formulir. |
+| Penilaian tahap 1 (daring) | 24–25 Des | Link deployment **harus hidup**. Juri bisa langsung mencoba Mode Latihan tanpa akun. |
 | Pengumuman Top 5 | 26 Des | — |
-| Final luring (demo + code review) | 30 Des | Proyek Supabase gratis dijeda setelah ±7 hari aktivitas rendah → dipasang *keepalive* (§4). |
+| Final luring (demo + code review) | 30 Des | Proyek Supabase Free dijeda setelah ±7 hari tidak aktif → dipasang *keepalive* (§4). |
 
 ## 2. Checklist Berkas Wajib
 
@@ -23,20 +23,20 @@ Sumber: *Petunjuk Teknis PADECO 2026* dan *Notulen Technical Meeting 16 Desember
 
 | Kriteria juri | Bukti di ArkaQuest |
 |---|---|
-| Kompleksitas & fungsionalitas sistem | Game 3D + fisika, multiplayer per room, dashboard guru, skor tervalidasi server, laporan per soal. |
-| Arsitektur kode | Lapisan `GameBackend` (lokal ↔ Supabase), store Zustand terpisah dari render loop, logika skor di RPC Postgres + RLS, migrasi teruji. |
-| Inovasi fitur | Kuis sebagai *obby* 3D; gerbang soal per-pemain; anti-curang server-side; berjalan penuh di paket gratis. |
-| UI/UX | Estetika Batik Sogan & Arka Gold, kontras WCAG AAA di modal soal, kontrol sentuh + keyboard. |
+| Kompleksitas & fungsionalitas sistem | Dunia 3D dengan fisika dan karakter ber-rig; 5 jenis tantangan soal; kelas live multi-siswa; Ruang Guru (akun, kuis, kelas); monitor proyektor live; poin tervalidasi server; rekap CSV. |
+| Arsitektur kode | Antarmuka `Penilai` (lokal ↔ server) sehingga satu store melayani dua mode; store Zustand terpisah dari render loop; aturan main di RPC Postgres + RLS; migrasi teruji di Postgres lokal. |
+| Inovasi fitur | Soal dipetakan otomatis menjadi tantangan dunia (gerbang, jalur, jembatan, pertarungan); urutan pilihan diacak per siswa di server; berjalan penuh di paket gratis tanpa Realtime. |
+| UI/UX | Estetika Batik Sogan & Arka Gold, ikon SVG buatan sendiri, kontras tinggi di panel soal, kontrol keyboard + sentuh, monitor terbaca dari belakang kelas. |
 | Kesesuaian tema | Lihat §5. |
-| Mempertanggungjawabkan source code | Kode bebas "sihir": setiap modul punya satu tanggung jawab, komentar berbahasa Indonesia, dokumen `docs/` menjelaskan *mengapa* setiap keputusan diambil. |
+| Mempertanggungjawabkan source code | Setiap modul punya satu tanggung jawab, komentar berbahasa Indonesia, dokumen `docs/` menjelaskan *mengapa* setiap keputusan diambil. |
 
-**Persiapan code review:** pastikan Anda (dan anggota tim) bisa menjelaskan sendiri, tanpa membuka AI:
-1. Mengapa kunci jawaban tidak pernah sampai ke browser (`open_gate` vs tabel `questions` + RLS).
-2. Bagaimana skor dihitung dan mengapa di server (`submit_answer`, rumus di GDD §6).
-3. Mengapa pemain tidak memakai Supabase Auth (batas 30 login anonim/jam/IP).
-4. Mengapa posisi pemain tidak memakai realtime per pemain (batas 100 pesan/detik).
-5. Bagaimana `useFrame` membaca input tanpa re-render React.
-6. Bagaimana character controller Rapier bekerja (pemicu gate berbasis posisi, checkpoint, respawn).
+**Persiapan code review:** pastikan Anda bisa menjelaskan sendiri, tanpa membuka AI:
+1. Mengapa kunci jawaban tidak pernah sampai ke browser siswa (`get_question` vs tabel `questions` + RLS), dan bagaimana urutan pilihan diacak per siswa (`choice_order`).
+2. Bagaimana poin dihitung dan mengapa di server (`submit_answer`, rumus di GDD §5).
+3. Mengapa siswa tidak memakai Supabase Auth (batas 30 login anonim/jam/IP) dan bagaimana token pemain di-hash.
+4. Mengapa memakai polling 3 detik, bukan Realtime (batas 100 pesan/detik, perhitungan di `03` §6).
+5. Bagaimana satu store melayani Mode Latihan dan kelas live (`Penilai`).
+6. Bagaimana `useFrame` membaca input tanpa re-render React, dan bagaimana interaksi dideteksi dengan cek posisi.
 
 ## 4. Kebijakan 100 % Gratis & Tanpa Fitur AI
 
@@ -45,35 +45,41 @@ Produk **tidak memiliki fitur AI** dan tidak memanggil API berbayar apa pun. AI 
 | Kebutuhan | Layanan | Paket | Batas yang relevan | Cara kita menyesuaikan |
 |---|---|---|---|---|
 | Hosting web | Vercel | Hobby (gratis) | Pemakaian non-komersial | Proyek lomba non-komersial. |
-| Database, API, Auth guru, Realtime | Supabase | Free | **100 pesan Realtime/detik** (termasuk pesan yang diterima klien), 200 koneksi, 20 pesan Presence/detik | Skor & leaderboard lewat polling HTTP; Realtime hanya untuk posisi kosmetik pemain lain lewat relay host (lihat `03`). |
-| Login pemain | — (tanpa Supabase Auth) | — | Login anonim Supabase dibatasi **30/jam per IP** (satu kelas = satu IP) | Token pemain acak dari `join_room`. |
-| Login guru | Supabase Auth email + password | Free | Email bawaan sangat terbatas | Matikan *Confirm email*, jadi tidak ada email yang dikirim. |
-| Proyek tidak dijeda | GitHub Actions | Gratis untuk repo publik | Supabase Free dijeda setelah ±7 hari aktivitas rendah | Workflow terjadwal memanggil RPC `ping()` tiap hari. |
-| Karakter 3D | KayKit Adventurers (Kay Lousberg) | **CC0** (domain publik) | — | Ber-rig 41 tulang + animasi lari/lompat/terpental/sorak. Dioptimasi dari ±18 MB ke ±900 KB. Kredit dicantumkan di README. |
-| Lintasan & gapura 3D | — | — | — | Dibangun prosedural di kode (box, silinder, extrude), 100 % orisinal. |
-| Audio | Web Audio API | Bawaan browser | — | Bunyi gamelan disintesis di kode (oscillator + envelope), tanpa file audio. |
+| Database, API, Auth guru | Supabase | Free | 500 MB DB, Realtime 100 pesan/detik | Semua data kelas lewat RPC + polling HTTP; Realtime tidak dipakai. |
+| Login siswa | — (tanpa Supabase Auth) | — | Login anonim dibatasi **30/jam per IP** (satu kelas = satu IP) | Token acak dari `join_room`; DB hanya menyimpan hash. |
+| Login guru | Supabase Auth email + kata sandi | Free | Email bawaan sangat terbatas | Matikan *Confirm email*, jadi tidak ada email yang dikirim. |
+| Proyek tidak dijeda | GitHub Actions | Gratis untuk repo publik | Supabase Free dijeda setelah ±7 hari tidak aktif | Workflow terjadwal memanggil RPC `ping()` tiap hari. |
+| Karakter 3D | KayKit Adventurers (Kay Lousberg) | **CC0** | — | Ber-rig + animasi; dioptimasi dari ±18 MB ke ±900 KB. Kredit di README. |
+| Dunia & gapura 3D | — | — | — | Geometri prosedural di kode, 100 % orisinal. |
+| Audio | Web Audio API | Bawaan browser | — | Bunyi gamelan disintesis di kode, tanpa file audio. |
 | Font | Google Fonts via `next/font` | Gratis (SIL OFL) | — | Self-hosted otomatis saat build. |
-| Ornamen batik | SVG buatan sendiri | — | — | Pola Kawung/Parang digambar sebagai SVG di kode. |
+| Ornamen & ikon | SVG buatan sendiri | — | — | Pola Kawung/Parang dan ikon digambar sebagai SVG di kode. |
 | Rekam video demo | OBS Studio | Gratis | — | — |
 
-**Mode Latihan tanpa server:** mode single-player memakai soal JSON bawaan (`LocalBackend`). Jadi link deployment **tetap bisa dimainkan juri walaupun Supabase sedang dijeda atau kuotanya habis**.
+**Mode Latihan tanpa server:** petualangan yang sama berjalan penuh di browser dengan kuis contoh atau paket latihan guru. Link deployment **tetap bisa dimainkan juri walau Supabase sedang dijeda**.
 
 ## 5. Kesesuaian Tema
 
-**Tema kegiatan:** *"Generasi Berkarakter, Wujudkan Semangat Lewat Karya Digital"*, dengan studi kasus *Pahlawan*.
-**Tema proyek (dari notulen):** Produktivitas. Platform edukasi diperbolehkan selama berfokus pada efisiensi kerja/produktivitas.
+**Tema kegiatan:** *"Generasi Berkarakter, Wujudkan Semangat Lewat Karya Digital"*, studi kasus *Pahlawan*.
+**Tema proyek (notulen):** Produktivitas. Notulen menegaskan proyek di luar tema yang ditetapkan tidak diperbolehkan, dan platform edukasi diperbolehkan **selama berfokus pada efisiensi kerja/produktivitas**.
 
-| Aspek | Wujud di ArkaQuest |
-|---|---|
-| **Produktivitas guru** | Membuat kuis cepat (form + impor CSV), penilaian otomatis tanpa koreksi manual, pantauan progres live, laporan per soal (akurasi, distraktor terbanyak, waktu rata-rata) dan ekspor CSV. Kuis dipakai ulang untuk banyak kelas. |
-| **Produktivitas siswa** | Evaluasi formatif dengan umpan balik instan; percobaan ulang dengan poin menurun, sehingga siswa belajar dari kesalahan di sesi yang sama. |
-| **Karakter & semangat pahlawan** | Level perdana **"Jalan Para Pahlawan"**; kuis demo bertema Pahlawan Nasional Indonesia; nilai *pantang menyerah* (motif Parang saat salah dan mencoba lagi) dan *kebijaksanaan* (motif Kawung di modal soal); gelar penutup "Penjaga Cahaya Arka". |
+ArkaQuest diposisikan sebagai **alat kerja guru**:
 
-> ⚠️ Notulen menyebut ada **3 tema** yang ditetapkan juri, tetapi dokumen ini hanya mengonfirmasi "Produktivitas". Pastikan nama tema resmi yang dipilih di formulir pengumpulan sesuai dengan yang diumumkan panitia.
+| Pekerjaan guru | Tanpa ArkaQuest | Dengan ArkaQuest |
+|---|---|---|
+| Menyusun kuis | Mengetik ulang soal untuk tiap kelas | Tulis sekali dalam format teks, simpan, pakai untuk banyak kelas |
+| Mengoreksi | Koreksi manual per lembar jawaban | Penilaian otomatis di server saat siswa menjawab |
+| Mengetahui materi yang belum dipahami | Menghitung sendiri setelah koreksi | Statistik per soal tampil live: persentase benar pertama + pilihan yang paling sering dipilih |
+| Memantau kelas | Berkeliling melihat layar siswa | Satu layar monitor: peringkat, progres, siswa terputus |
+| Merekap nilai | Menyalin ke spreadsheet | Satu klik **Unduh CSV** |
+
+**Karakter & semangat pahlawan:** dunia **Lembah Pahlawan** dengan Gerbang Keberanian dan Gerbang Kejujuran (nilai karakter), kuis contoh *Pahlawan Nasional*, tokoh Ki Arka dan Nyi Sekar yang menuturkan kisah perjuangan, serta mekanik "coba lagi" setelah salah sebagai wujud sikap pantang menyerah.
+
+> Catatan: notulen menyebut ada 3 tema yang ditetapkan. Pastikan nama tema yang dipilih di formulir pengumpulan adalah **Produktivitas** sesuai pengumuman panitia.
 
 ## 6. Aturan Orisinalitas
 
 - Semua kode ditulis baru selama 17–23 Des 2026. Tidak memakai kode/modul dari proyek lama.
 - Boilerplate umum (`create-next-app`) dan library open-source (React Three Fiber, Rapier, dll.) diperbolehkan.
-- Satu-satunya aset pihak ketiga adalah karakter KayKit berlisensi **CC0**. Ini diizinkan juknis (*aset pendukung bebas lisensi*), dan sumbernya dicantumkan di README serta `public/models/characters/CREDITS.md`. Lintasan, gapura, ornamen, dan audio dibuat di kode.
+- Satu-satunya aset pihak ketiga adalah karakter KayKit berlisensi **CC0**, dicantumkan di README serta `public/models/characters/CREDITS.md`. Dunia, gapura, ornamen, ikon, dan audio dibuat di kode.
 - Tidak meminta bantuan pihak di luar anggota tim.

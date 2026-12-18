@@ -6,141 +6,129 @@
 |---|---|
 | **Judul** | ArkaQuest |
 | **Makna** | *Arka* (Sanskerta/Kawi: matahari, cahaya pencerahan) + *Quest* (petualangan) |
-| **Genre** | Edu-game kuis × 3D obstacle course (*Quiz Obby / Adventure Path*) |
-| **Platform** | Web browser (mobile, tablet, desktop) — tanpa instalasi |
-| **Pemain** | 1 (latihan) · 2–40 per room (kelas) |
-| **Sesi** | 5–15 menit per room |
-| **Target** | Siswa SD akhir–SMA; guru sebagai host |
-
-**Kesesuaian tema PADECO 2026** — *"Generasi Berkarakter, Wujudkan Semangat Lewat Karya Digital"* (studi kasus *Pahlawan*) + tema proyek *Produktivitas*:
-- **Produktivitas:** guru menghemat waktu (kuis cepat dibuat & dipakai ulang, penilaian otomatis, laporan per soal instan); siswa mendapat evaluasi formatif dengan umpan balik seketika.
-- **Karakter & kepahlawanan:** level perdana **"Jalan Para Pahlawan"** dan kuis demo **Pahlawan Nasional Indonesia**. Nilai *pantang menyerah* diwujudkan lewat mekanik coba lagi setelah salah (ornamen Parang), dan nilai *kebijaksanaan* lewat ornamen Kawung pada modal soal. Pemain yang finis mendapat gelar **"Penjaga Cahaya Arka"**.
+| **Genre** | Kuis kelas × petualangan 3D (eksplorasi + tantangan soal) |
+| **Platform** | Web browser; desktop utama, HP tetap bisa dimainkan |
+| **Pemain** | 1 (Mode Latihan) · 2–40 per kelas live |
+| **Sesi** | 10–30 menit per kelas (diatur guru) |
+| **Pengguna** | Guru (pembuat kuis, pemantau) dan siswa SD akhir–SMA |
 
 **Pilar desain**
 
-1. **Belajar adalah jalan maju.** Setiap jawaban benar secara harfiah membuka jalan; ilmu = cahaya yang menerangi lintasan.
-2. **Gagal itu ringan, mencoba lagi itu cepat.** Hukuman jawaban salah terasa, tapi tidak membuat frustrasi (maks. kehilangan ±10 detik).
-3. **Nusantara modern, bukan museum.** Ornamen batik & gapura dipakai sebagai bahasa visual yang hangat dan bersih.
-4. **Ringan di HP murah.** Keputusan visual selalu tunduk pada target 30+ FPS di perangkat Android kelas bawah.
+1. **Guru bekerja lebih sedikit.** Kuis ditulis sekali dalam format teks; dunia, penilaian, peringkat, dan rekap mengikuti otomatis.
+2. **Soal adalah bagian dunia, bukan jeda dari dunia.** Jawaban dipilih dengan berjalan ke jalur, melangkah ke pijakan, atau menyerang Penjaga.
+3. **Salah itu ringan, mencoba lagi itu cepat.** Jeda 2 detik, poin berkurang, jawaban benar ditunjukkan setelah 2 kali salah agar siswa tetap belajar.
+4. **Nusantara modern.** Dunia low-poly warna-warni, UI batik sogan dan emas, tokoh dan nama tempat bernuansa kepahlawanan.
 
 ## 2. Core Loop
 
 ```
-      ┌─────────────── Jelajah ───────────────┐
-      │  lari · lompat · lewati platform      │
-      ▼                                       │
-  Sentuh Gapura Soal ──► Jawab kuis ──► Benar: gerbang terbuka + poin + speed boost ─┐
-                              │                                                       │
-                              └──► Salah: terpental + cooldown ──► coba lagi ─────────┤
-                                                                                      ▼
-                                                               Checkpoint berikutnya ─► ... ─► Garis Finis ─► Podium
-```
+Siswa:  Alun-Alun (menunggu) ─► Mulai ─► Lembah Pahlawan
+          ─► Gerbang Keberanian ─► Simpang Tiga ─► Jembatan Pengetahuan
+          ─► Gerbang Kejujuran ─► Penjaga Candi ─► Hasil (poin, urutan finis, 5 besar)
 
-**Meta loop (guru):** buat/impor kuis → buat room → proyeksikan PIN di kelas → pantau progres live → podium & laporan per soal (analitik mana yang paling sering salah).
+Guru:   tulis kuis ─► buka kelas (PIN) ─► Mulai ─► pantau monitor ─► podium + CSV
+```
 
 ## 3. Kontrol
 
-| Aksi | Desktop | Mobile/Tablet |
+| Aksi | Desktop | HP / Tablet |
 |---|---|---|
-| Gerak | WASD / panah | Virtual joystick (kiri bawah, *floating*: muncul di titik sentuh pertama) |
-| Lompat | Spasi | Tombol lompat bulat 72 px (kanan bawah) |
-| Kamera | Mouse drag (opsional, default auto-follow) | Usap area kanan layar |
-| Jawab soal | Klik / tombol 1–4 | Tap kartu pilihan (target ≥ 48 px) |
+| Gerak | WASD / panah | Joystick virtual |
+| Lompat | Spasi | Tombol lompat |
+| Bicara / baca prasasti / tantang | E | Tombol aksi (muncul saat dekat) |
+| Pilih jawaban | Klik atau 1–3 | Ketuk |
+| Lanjut | Enter / E | Ketuk "Lanjut" |
+| Jeda | Esc | Tombol jeda |
 
-- Kamera *third-person* auto-follow di belakang karakter dengan *spring*; tidak perlu kontrol kamera manual untuk menyelesaikan level.
-- *Coyote time* 120 ms dan *jump buffer* 100 ms agar lompatan di layar sentuh terasa adil.
+Kamera orang ketiga mengikuti karakter. Petunjuk interaksi muncul di bawah layar saat pemain berada di dekat tokoh atau objek.
 
-## 4. Struktur Level
+## 4. Dunia & Tantangan
 
-Level didefinisikan dalam JSON (`public/levels/*.json`) dan disusun dari **modul** yang dapat dipakai ulang:
+### 4.1 Alun-Alun (hub)
+Tempat menunggu. Ki Arka menjelaskan tujuan dan cara bermain. Portal di utara menuju Lembah Pahlawan; di kelas live portal baru terbuka setelah guru menekan Mulai, dan semua siswa dipindahkan bersama setelah hitung mundur.
 
-| Modul | Deskripsi | Kesulitan |
-|---|---|---|
-| `straight` | Jalan kayu jati lurus berlis emas | 0 |
-| `gap` | Celah yang harus dilompati | 1 |
-| `stepping` | Batu candi pijakan berselang | 2 |
-| `moving` | Platform bergerak (kinematic, lintasan sinus) | 2 |
-| `spinner` | Palang berputar yang mendorong | 3 |
-| `bridge_hidden` | Jembatan yang **muncul** setelah gate dijawab benar | — |
-| `gate` | Gapura Soal + checkpoint di depannya | — |
-| `finish` | Pelataran candi + gong/lonceng + podium | — |
+### 4.2 Lembah Pahlawan
+Jumlah soal kuis 8–12. Soal dipetakan berurutan ke tantangan (`IDX` di `src/lib/paket.ts`):
 
-**Level perdana "Jalan Para Pahlawan"** (target 6–8 menit). Tiap gerbang soal diberi nama nilai kepahlawanan: *Gapura Keberanian, Kejujuran, Persatuan, Pantang Menyerah, Rela Berkorban, Kebijaksanaan, Kerja Keras, Cinta Tanah Air*.
+| Urutan | Tantangan | Mekanik | Benar | Salah |
+|---|---|---|---|---|
+| 1 | **Gerbang Keberanian** | Bicara dengan Nyi Sekar, lalu baca prasasti; panel soal | Gerbang terbuka | Coba lagi setelah jeda |
+| 2 | **Simpang Tiga** | Tiga jalur berlabel jawaban; pemain berjalan ke salah satunya | Jalur menyala, fakta singkat tampil | Jalur runtuh, pemain jatuh dan kembali ke checkpoint |
+| 3–4 | **Jembatan Pengetahuan** | Dua baris pijakan berlabel jawaban | Baris berikutnya terbuka | Pijakan jatuh, pemain kembali |
+| 5 | **Gerbang Kejujuran** | Prasasti kedua; panel soal | Gerbang terbuka menuju pelataran candi | Coba lagi setelah jeda |
+| 6 dst. | **Penjaga Candi** | Pertarungan: tiap soal adalah satu serangan; bar kekuatan Penjaga = sisa soal | Karakter menyerang, kekuatan Penjaga berkurang | Penjaga membalas, soal yang sama diulang |
 
-```
-Start ─ straight ─ gate#1 ─ gap ─ stepping ─ gate#2 ─ moving ─ bridge_hidden(gate#3) ─ spinner ─ gate#4 ─ ... ─ gate#N ─ finish
-```
+Koin tersebar di lembah (12 buah) sebagai eksplorasi tambahan; tidak memengaruhi poin kelas.
 
-- Jumlah gate = jumlah soal yang dipakai room (default 8, maks. 20). Level menyediakan *slot* gate; slot yang tidak terpakai diganti modul `straight`.
-- **Setiap pemain punya gate-nya sendiri** (gate bersifat per-pemain secara logis): gate yang dibuka pemain A tetap tertutup bagi pemain B. Secara visual, gate milik pemain lain dirender transparan/tertutup sesuai progres lokal.
-- Lintasan menanjak perlahan menuju puncak yang paling terang — progres = makin dekat ke "matahari".
+**Checkpoint:** awal lembah, depan Simpang Tiga, depan jembatan, seberang jembatan, pelataran Penjaga. Jatuh dari jalur membawa pemain ke checkpoint terakhir tanpa penalti poin. Setelah memuat ulang halaman di kelas live, pemain dilanjutkan dari checkpoint sesuai jumlah soal yang sudah selesai di server.
 
-## 5. Mekanik Quiz Gate
+## 5. Sistem Poin (kelas live)
 
-1. Karakter memasuki **zona pemicu** gapura (cek posisi) → karakter berhenti (input dikunci), kamera *dolly* pelan ke gapura, ukiran berpendar emas.
-2. Klien memanggil `open_gate(gateIndex)` → server mencatat `opened_at`, mengirim soal **tanpa kunci**.
-3. `QuizModal` tampil: latar Mori + ornamen Kawung 6 %, bar timer emas.
-4. Pemain memilih jawaban → `submit_answer` → hasil dari server.
-
-| Hasil | Umpan balik | Efek gameplay |
-|---|---|---|
-| **Benar** | Kartu hijau pisang, partikel cahaya emas, bunyi gamelan *bonang* naik | Gapura terbuka / jembatan muncul, **speed boost +30 % selama 4 detik**, checkpoint tersimpan di balik gate |
-| **Salah** | Kartu merah terakota, layar bergetar halus, ornamen Parang | Karakter **terpental mundur** ±3 m, **cooldown 5 detik** (bertambah 2 detik tiap salah berikutnya di gate sama, maks. 11 detik); soal yang sama dapat dicoba lagi |
-| **Waktu habis** | Sama seperti salah | Sama seperti salah |
-
-Mode room dapat mengatur: *pilihan diacak per pemain*, *soal diacak per pemain*, dan *tampilkan jawaban benar setelah salah* (default: tidak, agar percobaan ulang tetap bermakna — dibuka setelah 2× salah).
-
-**Jatuh dari lintasan** (`KillZone`) → *fade* emas, respawn di checkpoint terakhir, tanpa pengurangan poin (penalti = waktu).
-
-## 6. Sistem Skor
-
-Dihitung di server (`submit_answer`):
+Dihitung di server (`submit_answer`, `reach_finish`):
 
 ```
-poin_dasar       = questions.points                (default 1000)
-faktor_waktu     = 1 - 0.5 × min(response_ms / (time_limit_s×1000), 1)   → 0.5 .. 1.0
-faktor_percobaan = 1.0 (percobaan 1) · 0.5 (ke-2) · 0.25 (ke-3 dst.)
-bonus_streak     = min(streak, 5) × 100             (hanya bila benar di percobaan pertama;
-                                                     streak = jumlah gate sebelumnya yang benar
-                                                     berturut-turut di percobaan pertama)
+faktor_percobaan = 1.0 (percobaan ke-1) · 0.5 (ke-2) · 0.25 (ke-3 dst.)
+bonus_beruntun   = min(streak, 5) × 20     hanya bila benar di percobaan pertama;
+                                            streak = jumlah soal sebelumnya yang benar
+                                            berturut-turut di percobaan pertama
+poin_soal        = round(100 × faktor_percobaan) + bonus_beruntun
 
-poin_soal = round(poin_dasar × faktor_waktu × faktor_percobaan) + bonus_streak
+Salah            : 0 poin, streak = 0, jeda 2 detik sebelum boleh menjawab lagi
+Setelah 2× salah : server mengirim posisi jawaban benar (ditandai hijau)
+Bonus finis      : urutan 1 → +300, 2 → +200, 3 → +100, lainnya → +50
 ```
 
-**Bonus finis** (di `reach_finish`): peringkat 1 → +500, 2 → +300, 3 → +200, lainnya → +100.
+Peringkat: poin tertinggi, lalu yang finis lebih dulu. Siswa yang belum finis saat kelas berakhir tetap masuk peringkat dengan poinnya (tanpa bonus finis). Dengan rumus ini *ketepatan* lebih menentukan daripada kecepatan.
 
-**Podium**: diurutkan berdasarkan `score` desc, lalu `finished_at` asc. Pemain yang belum finis saat room berakhir tetap masuk leaderboard dengan skornya (tanpa bonus finis). Dengan ini, *pemahaman materi* (skor) lebih menentukan daripada kecepatan lari murni.
+**Mode Latihan** tidak memakai poin kelas, melainkan XP lokal: 30 / 15 / 5 per soal menurut percobaan, level tiap 150 XP, dan tiga pencapaian (*Tanpa Ragu*, *Pemburu Koin*, *Penakluk Penjaga*).
+
+## 6. Format Kuis (editor guru)
+
+```
+Judul: Pahlawan Nasional
+
+Siapa yang membacakan teks Proklamasi?
+*Ir. Soekarno
+Ki Hajar Dewantara
+Bung Tomo
+Fakta: Dibacakan di Jalan Pegangsaan Timur 56, Jakarta.
+```
+
+Baris pertama tiap blok adalah pertanyaan, tanda `*` menandai jawaban benar, baris `Fakta:` opsional dan tampil setelah dijawab benar. Antar soal dipisah satu baris kosong.
+
+Aturan: 8–12 soal, tepat 3 pilihan, tepat satu bertanda `*`. Editor memeriksa format saat mengetik dan menampilkan pratinjau pemetaan soal ke tantangan.
 
 ## 7. Alur Layar
 
-1. **Join (`/`)** — Logo ArkaQuest bersinar, input PIN 6 digit (keypad numerik), lalu nama (maks. 16 karakter), lalu pilih avatar: **5 karakter 3D ber-rig** (KayKit, CC0) × 6 warna kain bernuansa Sogan (warna pakaian diganti di kode dengan memetakan ulang palet tekstur).
-2. **Lobi 3D** — Pelataran kecil; daftar nama pemain lain (dari polling) mengapung sebagai lentera cahaya. Pemain sudah bisa berjalan/lompat untuk pemanasan kontrol. Banner: "Menunggu guru memulai…".
-3. **Countdown** — 3-2-1 dengan bunyi gong, kamera menyapu lintasan.
-4. **Main** — HUD: skor (emas, kiri atas), progres gate `3/8` berbentuk deret kawung yang menyala, mini leaderboard top-5 (kanan atas, bisa diciutkan di mobile), timer room.
-5. **Finis** — Pemain finis menjadi penonton (kamera orbit puncak) sampai room berakhir.
-6. **Podium 3D** — Juara 1–3 berdiri di podium batu candi, sinar emas dari langit, konfeti daun emas; daftar lengkap di panel bawah.
+**Siswa**
+1. `/` — nama, pilih karakter (KayKit CC0), PIN → Gabung. Ada juga Mode Latihan dan tautan Ruang Guru.
+2. `/petualangan?kelas=1` — panel "Masuk ke Alun-Alun" (judul kuis + PIN), lalu Alun-Alun.
+3. Hitung mundur besar saat guru menekan Mulai → Lembah Pahlawan.
+4. HUD kelas: poin, peringkat (`2/28`), sisa waktu. HUD tantangan: tujuan saat ini.
+5. Hasil: poin, bonus finis, jumlah benar sekali coba, 5 besar dengan baris diri sendiri disorot. Bila waktu habis atau guru mengakhiri kelas, tampil "Kelas berakhir".
 
-**Dashboard Host (`/host`)** — daftar kuis (CRUD soal, impor CSV), buat room (pilih kuis, level, jumlah gate, batas waktu), layar proyektor (PIN besar + daftar pemain), monitor live (progres tiap pemain per gate), tombol mulai/akhiri/kick, laporan akhir (akurasi per soal, ekspor CSV).
+**Guru**
+1. `/guru` — masuk/daftar; *Kuis Saya* (ubah, hapus, buka kelas), pilihan durasi, *Kelas Terakhir*.
+2. Editor kuis dengan pratinjau.
+3. `/guru/kelas?id=` — monitor proyektor:
+   - **Lobi:** alamat situs + PIN besar, daftar siswa (bisa dikeluarkan), Kunci kelas, Mulai.
+   - **Berjalan:** papan peringkat (poin, progres per tantangan, benar beruntun, status terputus) + statistik per soal (persen benar pertama, sebaran pilihan, jawaban benar disorot), sisa waktu, Akhiri.
+   - **Selesai:** podium 2-1-3, tabel lengkap, Unduh CSV.
+4. `/guru/latihan` — paket latihan tanpa akun: editor, tautan bagikan, rekap kode hasil siswa.
 
 ## 8. Arah Visual & Audio
 
-**Dunia 3D**
-- Material: kayu jati tua `#6B4423`, bata terakota, batu candi andesit hangat; lis emas tipis `#D4AF37` (metalness rendah, sedikit *emissive* agar tetap terbaca tanpa reflection map).
-- Gapura: siluet *candi bentar* / gapura paduraksa bergaya *low-poly*, ukiran sebagai tekstur normal/emissive mask; saat aktif, ukiran berpendar `emissive #E09F3E` intensitas berdenyut.
-- Lighting: `hemisphereLight` (langit `#FFE4B5`, tanah `#6B4423`) + satu `directionalLight` golden hour sudut rendah; fog `#F3E5AB` (near 30, far 90) yang juga menyembunyikan batas pandang.
-- Langit: gradien shader sederhana (krem → jingga keemasan), matahari = sprite bercahaya di arah finis.
-- Gaya: *stylized low-poly*, flat-shaded dengan sedikit gradien — murah dirender dan tidak lekang waktu. **Lintasan & gapura dibangun di kode** (box, silinder, `ExtrudeGeometry` untuk siluet gapura). **Karakter** memakai model ber-rig KayKit Adventurers (CC0) dengan animasi: `Unarmed_Idle` (diam), `Running_A`/`Walking_A` (lari), `Jump_Start`→`Jump_Idle`→`Jump_Land` (lompat), `Hit_A` (terpental saat salah), `Cheer` (benar & podium), `Death_A` (jatuh ke jurang), `Interact` (menyentuh gapura), `Sit_Floor_Idle` (menunggu di lobi). Transisi antarklip memakai *crossfade* 0,15 detik.
+- Dunia: low-poly warna-warni (rumput hijau, langit biru, candi batu, gapura kayu berlis emas), cahaya hangat.
+- Karakter: KayKit Adventurers (CC0) dengan klip `Unarmed_Idle`, `Running_A`, `Walking_A`, `Jump_*`, `Hit_A` (diserang / salah), `Cheer` (benar), `Death_A` (jatuh), `Interact`.
+- UI: panel sogan gelap, aksen emas Arka, panel soal latar mori dengan ornamen Kawung; ikon SVG buatan sendiri, tanpa emoji.
+- Audio: bunyi gamelan disintesis Web Audio (benar, salah, gapura, lompat, finis), tanpa file audio. Dimulai setelah interaksi pertama.
 
 ![Karakter berlari](img/karakter-lari.png)
 ![Karakter terpental](img/karakter-terpental.png)
-- **Pemain lain = karakter 3D yang sama**, dengan aura emas tipis dan label nama. Karena posisi mereka datang setiap ±2 detik (batas Realtime paket gratis), karakter digerakkan mulus **menyusuri jalur lintasan** di antara dua titik data dengan animasi lari, bukan teleport. Mereka tidak ikut dihitung fisikanya.
-
-**Audio** — gamelan pentatonis (slendro) yang ringan: loop eksplorasi, *bonang* untuk benar, *gong* untuk countdown & finis, kendang pendek untuk lompat. **Disintesis langsung dengan Web Audio API** (oscillator + envelope, tangga nada slendro), tanpa file audio. Ukurannya 0 KB dan sepenuhnya orisinal. Audio dimulai setelah interaksi pertama (kebijakan autoplay browser).
 
 ## 9. Aksesibilitas & Kenyamanan
 
-- Teks soal min. 18 px di mobile; kontras AAA pada modal.
-- Mode "Tanpa Rintangan Sulit" (host dapat mengaktifkan): modul `spinner`/`moving` diganti `straight` — fokus pada kuis.
-- Indikator benar/salah tidak hanya warna: ikon ✓/✕ dan teks.
-- Opsi kurangi gerakan (nonaktifkan camera shake & konfeti).
-- Dukungan bahasa: Indonesia (default), Inggris (fase lanjutan).
+- Benar/salah tidak hanya warna: ikon centang/silang dan teks.
+- Soal bisa dijawab dengan keyboard penuh (1–3, Enter, E, Esc).
+- Monitor guru memakai huruf besar dan kontras tinggi agar terbaca dari belakang kelas.
+- Jeda salah singkat (2 detik) agar siswa yang tertinggal tidak frustrasi.

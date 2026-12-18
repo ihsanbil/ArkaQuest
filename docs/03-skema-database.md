@@ -1,118 +1,90 @@
 # 03 — Skema Database, RPC & Strategi Jaringan (Supabase Free)
 
-Implementasi: [`supabase/migrations/0001_init.sql`](../supabase/migrations/0001_init.sql).
-Sudah diuji pada Postgres 16 dengan stub `auth` ala Supabase (§7).
+Implementasi: [`supabase/migrations/0001_init.sql`](../supabase/migrations/0001_init.sql) (sudah diterapkan ke proyek Supabase; perubahan berikutnya wajib lewat file migrasi baru).
+Diuji pada Postgres 16 dengan stub `auth` ala Supabase dan uji browser end-to-end (§7).
 
 ## 1. Dua Batas Paket Gratis yang Membentuk Desain
 
-Angka dari dokumentasi resmi Supabase:
-
-1. **Realtime Free: 100 pesan/detik per proyek.** Yang dihitung adalah setiap pesan yang dikirim **dan setiap pesan yang diterima** oleh klien. Broadcast dari 1 pemain ke room berisi 30 orang = ±31 pesan. Rancangan awal (posisi 30 pemain × 8 Hz) menghasilkan ±7.000 pesan/detik, 70× di atas batas.
-2. **Login anonim Supabase: 30 permintaan/jam per IP.** Satu kelas yang memakai satu Wi-Fi sekolah tampil sebagai satu IP, sehingga siswa ke-31 akan gagal masuk.
+1. **Realtime Free: 100 pesan/detik per proyek**, dihitung dari setiap pesan yang dikirim **dan** diterima klien. Satu siaran ke kelas berisi 30 siswa sudah ±31 pesan.
+2. **Login anonim Supabase: 30 permintaan/jam per IP.** Satu kelas di satu Wi-Fi sekolah tampil sebagai satu IP, sehingga siswa ke-31 akan gagal.
 
 **Konsekuensi desain:**
-- Pemain **tidak memakai Supabase Auth**. `join_room` (dipanggil dengan publishable key) memberi *player token* acak 64 karakter heksadesimal. Token disimpan di `localStorage` perangkat; DB hanya menyimpan **hash SHA-256**-nya.
-- Skor, status room, dan leaderboard diambil lewat **polling HTTP** `get_room_state` setiap ±3 detik. Polling ini tidak memakai kuota Realtime.
-- Realtime hanya dipakai untuk posisi kosmetik karakter pemain lain, lewat **relay host** dengan anggaran pesan terukur (§6).
+- Siswa **tidak memakai Supabase Auth**. `join_room` (dipanggil dengan publishable key) memberi *player token* acak 64 karakter heksa. Token disimpan di `localStorage`; DB hanya menyimpan **hash SHA-256**-nya.
+- Status kelas, poin, peringkat (siswa) dan monitor (guru) diambil lewat **polling HTTP** tiap 3 detik. **Realtime tidak dipakai sama sekali.**
 
-## 2. ERD
+## 2. Relasi
 
 ```
-auth.users (guru) ─< quiz_sets ─< questions
-        │                │            │
-        └──────────< rooms >──────────┘
-                     │
-                room_players (token_hash)
-                     ├─< player_gates >── questions   (1 baris per pemain per gate)
-                     └─< answers      >── questions   (log append-only)
+auth.users (guru)
+  ├─< quiz_sets ─< questions (3 pilihan + kunci + fakta)
+  └─< rooms (PIN, status, durasi) ─< room_players (hash token, poin, progres)
+                                        ├─< player_questions (soal per siswa, urutan pilihan acak)
+                                        └─< answers (log jawaban, untuk statistik)
 ```
 
 ## 3. Tabel
 
-| Tabel | Kolom kunci | Keterangan |
+| Tabel | Kolom penting | Catatan |
 |---|---|---|
-| `quiz_sets` | `owner_id`, `title`, `subject`, `grade_level` | Paket kuis milik guru. |
-| `questions` | `quiz_set_id`, `position`, `prompt`, `choices jsonb[2..4]`, `correct_index`, `time_limit_s`, `points` | Hanya pemilik yang bisa membaca. Constraint menjamin `correct_index` berada di rentang pilihan. |
-| `rooms` | `pin`, `host_id`, `quiz_set_id`, `level_id`, `status`, `gate_count`, `settings`, `started_at`, `ends_at` | PIN 6 digit unik di antara room yang belum `finished`. |
-| `room_players` | `room_id`, `token_hash`, `nickname`, `avatar`, `score`, `streak`, `correct_count`, `gates_solved`, `cooldown_until`, `finished_at`, `finish_rank`, `is_kicked` | Nickname unik per room (tidak peka huruf besar/kecil). Hanya ditulis oleh RPC. |
-| `player_gates` | PK `(player_id, gate_index)`, `question_id`, `choice_order`, `opened_at`, `attempts`, `solved_at` | Soal yang ditugaskan, urutan pilihan acak per pemain, dan jam mulai versi server. |
-| `answers` | `player_id`, `question_id`, `attempt_no`, `choice_index` (asli), `is_correct`, `response_ms`, `points_awarded` | Bahan laporan guru. |
-
-`rooms.settings`:
-
-| Kunci | Default | Arti |
-|---|---|---|
-| `shuffle_questions` | `false` | Urutan soal diacak per pemain. |
-| `shuffle_choices` | `true` | Urutan pilihan diacak per pemain. |
-| `allow_late_join` | `true` | Boleh bergabung setelah room dimulai. |
-| `duration_s` | `900` | Durasi permainan (60–3600). |
-| `reveal_after_wrong` | `true` | Tampilkan jawaban benar setelah 2× salah. |
-| `max_players` | `40` | Maksimal 60. |
+| `quiz_sets` | `owner_id`, `title` (≤ 60) | Kuis milik guru. |
+| `questions` | `position` 0–11, `prompt` (≤ 160), `choices` (array 3), `correct_index` 0–2, `fakta` (≤ 300) | Hanya pemilik yang bisa membaca (RLS). |
+| `rooms` | `pin` 6 digit (unik di antara room belum selesai), `question_count` 8–12, `duration_s` 120–3600, `status` lobby/playing/finished, `is_locked`, `started_at`, `ends_at` | `title` disalin dari kuis saat kelas dibuka. |
+| `room_players` | `token_hash`, `nickname` (unik per room, tidak peka huruf besar), `score`, `streak`, `solved`, `first_try`, `wrong_count`, `cooldown_until`, `finished_at`, `finish_rank`, `is_kicked`, `last_seen` | Maks. 60 siswa per room. |
+| `player_questions` | `(player_id, idx)`, `question_id`, `choice_order` (urutan tampilan → indeks asli), `attempts`, `solved_at`, `points` | Dibuat saat siswa membuka soal. |
+| `answers` | `idx`, `attempt_no`, `choice_index` (indeks **asli**), `is_correct`, `response_ms`, `points` | Append-only; sumber statistik per soal. |
 
 ## 4. Hak Akses
 
-| Pihak | Cara masuk | Boleh |
-|---|---|---|
-| Pemain | Tanpa login (role `anon`) + player token | **Hanya** memanggil RPC pemain. Tidak bisa membaca tabel apa pun secara langsung. |
-| Guru | Email + password (role `authenticated`, bukan anonim) | CRUD kuis & soal miliknya; baca room/pemain/jawaban di room miliknya; ubah `settings`/`is_locked`/`level_id`; RPC guru. |
+- RLS aktif di semua tabel.
+- `select` untuk `authenticated` hanya pada `quiz_sets`, `questions`, `rooms` milik sendiri; `delete` hanya pada `quiz_sets` milik sendiri.
+- Semua `insert/update` dicabut dari `anon` dan `authenticated`. Tulis hanya lewat RPC.
+- `room_players`, `player_questions`, `answers` **tanpa policy**: tertutup total untuk klien.
 
-Semua tabel memakai RLS. Hak `INSERT/UPDATE/DELETE` pada tabel gameplay dicabut, sehingga skor hanya berubah lewat fungsi `SECURITY DEFINER`.
+**Catatan Supabase Advisor** (disengaja, bukan celah):
+- *"RLS Enabled No Policy"* pada tiga tabel di atas: memang hanya boleh diakses lewat RPC.
+- *"SECURITY DEFINER function executable by anon/authenticated"*: RPC siswa memang dipanggil tanpa login; setiap fungsi memvalidasi token atau `auth.uid()` di dalamnya.
 
 ## 5. Kontrak RPC
 
-Error dikembalikan sebagai kode string di `message`, dipetakan ke teks UI di klien.
+Semua fungsi: `security definer`, `set search_path = ''`, `grant execute` eksplisit, error berupa kode string (diterjemahkan oleh `pesanGalat()` di `src/lib/supabase.ts`).
 
-**Guru** (`authenticated`)
+### Guru (`authenticated`, memeriksa `host_id = auth.uid()`)
 
-| RPC | Masukan | Keluaran | Error |
-|---|---|---|---|
-| `create_room` | `p_quiz_set_id, p_gate_count?, p_level_id?, p_settings?` | baris `rooms` (+PIN) | `HOST_AUTH_REQUIRED`, `QUIZ_NOT_FOUND`, `QUIZ_EMPTY` |
-| `start_room` | `p_room_id, p_countdown_s=3` | baris `rooms` | `ROOM_NOT_STARTABLE` |
-| `end_room` | `p_room_id` | baris `rooms` | `ROOM_NOT_FOUND` |
-| `kick_player` | `p_player_id` | — | `PLAYER_NOT_FOUND` |
-| `room_report` | `p_room_id` | per soal: `players_answered, first_try_correct, total_attempts, avg_response_ms, choice_counts` | — |
+| RPC | Masukan | Keluaran / efek |
+|---|---|---|
+| `save_quiz` | `p_id` (null = baru), `p_title`, `p_questions` jsonb `[{prompt, choices[3], correct_index, fakta}]` | `uuid`; 8–12 soal (`QUIZ_SIZE`) |
+| `create_room` | `p_quiz_set_id`, `p_duration_s` | baris `rooms` (PIN acak unik) |
+| `start_room` | `p_room_id`, `p_countdown_s` (5) | `started_at = now() + hitung mundur`, `ends_at = started_at + durasi` |
+| `end_room` | `p_room_id` | status `finished` |
+| `set_room_lock` | `p_room_id`, `p_locked` | menolak siswa baru (`ROOM_LOCKED`) |
+| `kick_player` | `p_player_id` | siswa ditandai `is_kicked`; kelas otomatis selesai bila semua siswa tersisa sudah finis |
+| `room_monitor` | `p_room_id` | `{server_now, room, players[] (urut poin, dengan attempts per soal), questions[] (prompt, choices, correct_index, answered, first_try, wrong, choice_counts[3])}` |
 
-**Pemain** (`anon`)
+### Siswa (`anon`, memakai token)
 
-| RPC | Masukan | Keluaran | Error |
-|---|---|---|---|
-| `join_room` | `p_pin, p_nickname, p_avatar?, p_rejoin_token?` | `{player_id, room_id, nickname, token, rejoined}` | `ROOM_NOT_FOUND`, `ROOM_LOCKED`, `ROOM_FULL`, `ROOM_ALREADY_STARTED`, `NICKNAME_TAKEN`, `NICKNAME_INVALID`, `PLAYER_KICKED` |
-| `get_room_state` | `p_token` | `{server_now, room{…}, me{…}, players[…]}` | `INVALID_TOKEN` |
-| `open_gate` | `p_token, p_gate_index` | `{question_id, prompt, choices[], time_limit_s, attempt, opened_at}` — **tanpa kunci** | `ROOM_NOT_PLAYING`, `GATE_OUT_OF_ORDER`, `COOLDOWN`, `GATE_ALREADY_SOLVED` |
-| `submit_answer` | `p_token, p_gate_index, p_choice_index` (indeks tampilan; `-1` = waktu habis, dinilai salah) | `{is_correct, points_awarded, total_score, streak, attempt, response_ms, cooldown_until, reveal_index}` | `GATE_NOT_OPEN`, `CHOICE_INVALID` |
-| `reach_finish` | `p_token` | `{rank, bonus, total_score, already_finished}` | `GATES_INCOMPLETE` |
-| `ping` | — | `now()` | — (dipakai keepalive) |
+| RPC | Masukan | Keluaran |
+|---|---|---|
+| `join_room` | `p_pin`, `p_nickname`, `p_character`, `p_rejoin_token` | `{room_id, player_id, nickname, token}`; token lama yang valid untuk room itu dipakai ulang |
+| `get_room_state` | `p_token` | `{server_now, room{id,pin,title,status,question_count,started_at,ends_at}, me{player_id,nickname,score,solved,finished_at,finish_rank}, players[]}`; memperbarui `last_seen` |
+| `get_question` | `p_token`, `p_idx` | `{idx, prompt, choices (urutan acak per siswa), attempts, solved}`, **tanpa kunci**; hanya `idx ≤ solved + 1` (prefetch satu soal) |
+| `submit_answer` | `p_token`, `p_idx`, `p_choice` (indeks tampilan) | `{correct, points, score, streak, attempt, reveal, fakta}`; `reveal` = indeks tampilan jawaban benar bila benar atau setelah 2 kali salah |
+| `reach_finish` | `p_token` | `{rank, bonus, score}`; idempoten |
+| `ping` | — | untuk keepalive GitHub Actions |
 
-Catatan desain:
-- **Gate wajib berurutan** (`p_gate_index = gates_solved`), sehingga finis hanya mungkin setelah semua soal dijawab benar.
-- **Waktu respons dihitung server** dari `opened_at`, dengan toleransi latensi 1,5 detik.
-- **`opened_at` dikosongkan setelah setiap jawaban**: satu pembukaan soal = satu percobaan.
-- **Peringkat finis** dihitung sambil mengunci baris `rooms`, jadi tidak mungkin ada dua juara 1.
-- `server_now` di `get_room_state` dipakai klien untuk menyamakan jam (countdown, platform bergerak).
-- Token pemain adalah *bearer secret*: siapa pun yang memegangnya bisa bermain sebagai pemain itu. Karena itu token hanya disimpan di perangkat, dan DB hanya menyimpan hash-nya.
+Kode error: `ROOM_NOT_FOUND`, `ROOM_LOCKED`, `ROOM_FULL`, `ROOM_NOT_PLAYING`, `ROOM_NOT_STARTABLE`, `NICKNAME_INVALID`, `NICKNAME_TAKEN`, `INVALID_TOKEN`, `PLAYER_KICKED`, `PLAYER_NOT_FOUND`, `QUESTION_OUT_OF_ORDER`, `QUESTION_NOT_OPEN`, `CHOICE_INVALID`, `COOLDOWN`, `QUESTIONS_INCOMPLETE`, `QUIZ_NOT_FOUND`, `QUIZ_SIZE`, `HOST_AUTH_REQUIRED`.
 
-## 6. Anggaran Jaringan (30 pemain, 1 room)
+Room yang `ends_at`-nya lewat ditutup otomatis (`close_if_expired`) saat RPC berikutnya dipanggil, jadi tidak perlu cron.
+
+## 6. Anggaran Jaringan (30 siswa, 1 kelas)
 
 | Jalur | Mekanisme | Beban |
 |---|---|---|
-| Status, skor, leaderboard, lobi | Polling `get_room_state` tiap 3 dtk (dihentikan saat tab tersembunyi) | ±10 req/dtk HTTP, **0 pesan Realtime** |
-| Jawab soal | RPC `open_gate` / `submit_answer` | per kejadian |
-| Layar guru (monitor) | Query `room_players` tiap 2 dtk | 0,5 req/dtk |
-| **Posisi pemain lain** (kosmetik, opsional) | Pemain → kanal `room:{id}:up` (hanya host yang subscribe), host → kanal `room:{id}:down` berisi snapshot gabungan | lihat rumus di bawah |
+| Status kelas siswa | `get_room_state` tiap 3 dtk | ±10 permintaan/dtk |
+| Monitor guru | `room_monitor` tiap 3 dtk | ±0,3 permintaan/dtk |
+| Soal & jawaban | `get_question`, `submit_answer` per kejadian | rata-rata < 2 permintaan/dtk |
+| Realtime | tidak dipakai | **0 pesan** |
 
-**Rumus relay host** (periode kirim *T* detik, *N* pemain):
-
-```
-naik  : N/T terkirim + N/T diterima host  = 2N/T
-turun : 1/T terkirim + N/T diterima       = (N+1)/T
-total ≈ (3N + 1) / T pesan/detik
-N = 30, T = 2 dtk → ±46 pesan/dtk   (< 100, aman)
-N = 40, T = 2 dtk → ±61 pesan/dtk
-```
-
-Klien menyetel `T = max(2, ceil((3N + 1) / 60))` detik agar tetap di bawah ±60 pesan/detik (menyisakan ruang). Karena data datang tiap 2 detik, karakter pemain lain digerakkan **menyusuri jalur lintasan** di antara dua snapshot (interpolasi + ekstrapolasi sepanjang jalur) dengan animasi lari, sehingga tampak mulus walau datanya jarang. Jika layar guru tertutup, relay berhenti dan permainan tetap berjalan normal.
-
-Format snapshot turun (array, hemat byte): `[[idx, x*10, z*10, gate], ...]`.
+Semua permintaan adalah HTTP ke PostgREST, yang di paket Free tidak dibatasi per detik seperti Realtime. Data per respons kecil (≤ beberapa KB).
 
 ## 7. Menjalankan & Menguji
 
@@ -123,15 +95,16 @@ supabase link --project-ref <ref> && supabase db push
 ```
 
 Pengaturan dashboard:
-- **Authentication → Sign In / Providers → Email**: aktifkan, **matikan "Confirm email"**.
-- Anonymous sign-ins: **biarkan nonaktif** (tidak dipakai).
+- **Authentication → Sign In / Providers → Email**: aktif, **matikan "Confirm email"**.
+- Anonymous sign-ins: biarkan nonaktif (tidak dipakai).
 
-Skenario yang sudah lolos uji (host, host lain, dan 2 pemain tanpa login):
-- **Akses pemain:** tidak bisa membaca `questions`/`room_players` atau memanggil RPC guru maupun helper internal.
-- **Isolasi guru:** host lain tidak melihat room/kuis milik orang lain.
-- **Join & rejoin:** nickname ganda ditolak (tidak peka huruf besar/kecil, spasi dirapikan); `ROOM_FULL` saat batas tercapai; rejoin dengan token lama berhasil; token palsu dan PIN salah ditolak.
-- **Membuka gate:** ditolak sebelum mulai, di luar urutan, dan saat cooldown.
-- **Menjawab:** jawaban tanpa gate terbuka ditolak; pilihan di luar rentang ditolak; percobaan ke-2 mendapat 50 % poin; streak bertambah.
-- **Finis:** ditolak bila gate belum lengkap; peringkat & bonus benar; finis ganda tidak menambah bonus.
-- **Laporan & kick:** laporan guru menghitung sebaran pilihan dengan benar; pemain yang di-kick tidak bisa membaca state atau rejoin.
-- **Penyimpanan token:** token mentah tidak tersimpan di DB.
+Skenario SQL yang lolos uji (Postgres lokal, guru + guru lain + 2 siswa):
+- Siswa tidak bisa membaca `questions`/`room_players` atau memanggil RPC guru.
+- Guru lain tidak melihat kuis/room milik orang lain.
+- Join & rejoin: nickname ganda ditolak; room terkunci ditolak; token palsu/PIN salah ditolak; rejoin dengan token lama berhasil.
+- Soal: ditolak sebelum Mulai dan di luar urutan; pilihan diacak per siswa; kunci tidak ada di respons.
+- Jawab: jeda 2 detik setelah salah; percobaan ke-2 mendapat 50 %; streak menambah bonus; `reveal` muncul setelah 2 kali salah.
+- Finis: ditolak bila soal belum lengkap; urutan & bonus benar; finis ganda tidak menambah bonus.
+- Kick: siswa yang dikeluarkan tidak bisa membaca state; kelas selesai otomatis bila semua sisa siswa sudah finis.
+
+Uji browser end-to-end (Playwright, 1 guru + 2 siswa): guru membuat kuis dari contoh, membuka kelas, siswa bergabung dengan PIN, portal tertahan sebelum Mulai, kedua siswa berangkat bersama, monitor menampilkan peringkat/progres/statistik, siswa pertama finis dengan bonus 300, guru mengakhiri kelas, siswa kedua melihat "Kelas berakhir", podium dan CSV terunduh. Tanpa error konsol.
