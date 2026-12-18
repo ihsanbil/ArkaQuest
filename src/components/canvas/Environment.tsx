@@ -1,21 +1,32 @@
 "use client";
 
-// Suasana golden hour: langit gradien (shader), matahari Arka, kabut krem,
-// dan tugu cahaya di garis finis. Semua prosedural, tanpa tekstur.
+// Suasana siang Arka World: langit gradien (shader), matahari, kabut biru
+// muda, dan permukaan air di dasar jurang. Semua prosedural, tanpa tekstur.
 
 import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
-import type { Level } from "@/lib/level/jalanParaPahlawan";
+import type { Quality } from "@/store/useGameStore";
 
-export const FOG_COLOR = "#F3E5AB";
+export const FOG_COLOR = "#CFE8F3";
 
-export function Lighting() {
+export function Lighting({ quality }: { quality: Quality }) {
+  const shadows = quality === "high";
   return (
     <>
-      <hemisphereLight args={["#FFE4B5", "#6B4423", 1.7]} />
-      <directionalLight color="#FFE4B5" intensity={2.1} position={[-8, 12, 6]} />
-      <fog attach="fog" args={[FOG_COLOR, 28, 95]} />
+      <hemisphereLight args={["#BFE3FF", "#5C8A3A", 1.5]} />
+      <directionalLight
+        color="#FFF1D6"
+        intensity={2.4}
+        position={[-14, 22, 10]}
+        castShadow={shadows}
+        shadow-mapSize={[1024, 1024]}
+        shadow-camera-left={-30}
+        shadow-camera-right={30}
+        shadow-camera-top={30}
+        shadow-camera-bottom={-30}
+      />
+      <fog attach="fog" args={[FOG_COLOR, 35, 120]} />
     </>
   );
 }
@@ -28,8 +39,8 @@ export function Sky() {
         depthWrite: false,
         fog: false,
         uniforms: {
-          top: { value: new THREE.Color("#E9B65E") },
-          mid: { value: new THREE.Color("#F6DFA5") },
+          top: { value: new THREE.Color("#4FA3E0") },
+          mid: { value: new THREE.Color("#A8D8F0") },
           bottom: { value: new THREE.Color(FOG_COLOR) },
         },
         vertexShader: /* glsl */ `
@@ -43,59 +54,61 @@ export function Sky() {
           varying vec3 vDir;
           void main() {
             float h = vDir.y;
-            vec3 c = h > 0.0 ? mix(mid, top, smoothstep(0.0, 0.6, h)) : mix(mid, bottom, smoothstep(0.0, -0.25, h));
+            vec3 c = h > 0.0 ? mix(mid, top, smoothstep(0.0, 0.55, h)) : mix(mid, bottom, smoothstep(0.0, -0.2, h));
             gl_FragColor = vec4(c, 1.0);
           }`,
       }),
     [],
   );
-  const sky = useRef<THREE.Mesh>(null);
-  // Langit mengikuti kamera agar tidak pernah "terlewati".
-  useFrame(({ camera }) => sky.current?.position.copy(camera.position));
+  const group = useRef<THREE.Group>(null);
+  // Langit & matahari mengikuti kamera agar tidak pernah terlewati.
+  useFrame(({ camera }) => group.current?.position.copy(camera.position));
   return (
-    <mesh ref={sky} material={material} renderOrder={-1}>
-      <sphereGeometry args={[150, 24, 16]} />
-    </mesh>
-  );
-}
-
-/** Matahari Arka: selalu di arah finis, sedikit di atas cakrawala. */
-export function ArkaSun() {
-  const sun = useRef<THREE.Group>(null);
-  useFrame(({ camera }) => sun.current?.position.set(camera.position.x, camera.position.y + 22, camera.position.z - 120));
-  return (
-    <group ref={sun}>
-      <mesh>
-        <circleGeometry args={[9, 32]} />
-        <meshBasicMaterial color="#FFF4D2" fog={false} />
+    <group ref={group}>
+      <mesh material={material} renderOrder={-1}>
+        <sphereGeometry args={[160, 24, 16]} />
       </mesh>
-      <mesh position={[0, 0, -0.1]}>
-        <circleGeometry args={[18, 32]} />
-        <meshBasicMaterial color="#F7D27A" transparent opacity={0.35} fog={false} depthWrite={false} />
+      <mesh position={[-60, 70, -110]}>
+        <circleGeometry args={[8, 32]} />
+        <meshBasicMaterial color="#FFF8DC" fog={false} />
       </mesh>
-    </group>
-  );
-}
-
-/** Tugu cahaya di pelataran puncak. */
-export function FinishBeacon({ level }: { level: Level }) {
-  const beam = useRef<THREE.Mesh>(null);
-  useFrame((state) => {
-    if (beam.current) (beam.current.material as THREE.MeshBasicMaterial).opacity = 0.28 + Math.sin(state.clock.elapsedTime * 2) * 0.08;
-  });
-  const { z, y } = level.finish;
-  return (
-    <group position={[0, y, z - 3]}>
-      {[0, 1, 2].map((t) => (
-        <mesh key={t} position={[0, 0.3 + t * 0.6, 0]}>
-          <cylinderGeometry args={[1.6 - t * 0.45, 1.7 - t * 0.45, 0.6, 8]} />
-          <meshStandardMaterial color={t === 2 ? "#D4AF37" : "#8C7B66"} emissive={t === 2 ? "#E09F3E" : "#000"} emissiveIntensity={0.6} flatShading />
-        </mesh>
+      {/* Awan sederhana: kumpulan elips putih datar */}
+      {[
+        [-50, 40, -120, 1.2],
+        [30, 46, -130, 1],
+        [80, 38, -60, 0.9],
+        [-90, 44, -20, 1.1],
+      ].map(([x, y, z, s], i) => (
+        <group key={i} position={[x, y, z]} scale={s} rotation={[0, Math.atan2(-x, -z), 0]}>
+          {[
+            [0, 0, 7],
+            [-6, -1, 5],
+            [6, -1.2, 5.5],
+          ].map(([cx, cy, r], j) => (
+            <mesh key={j} position={[cx, cy, 0]} scale={[1, 0.45, 0.4]}>
+              <sphereGeometry args={[r, 10, 8]} />
+              <meshBasicMaterial color="#FFFFFF" fog={false} transparent opacity={0.9} />
+            </mesh>
+          ))}
+        </group>
       ))}
-      <mesh ref={beam} position={[0, 12, 0]}>
-        <cylinderGeometry args={[0.5, 0.9, 22, 12, 1, true]} />
-        <meshBasicMaterial color="#FFE9A8" transparent opacity={0.3} depthWrite={false} blending={THREE.AdditiveBlending} side={THREE.DoubleSide} />
-      </mesh>
     </group>
+  );
+}
+
+/** Air di dasar jurang: pemain yang jatuh terlihat jatuh ke sungai, bukan ke kehampaan. */
+export function Water() {
+  const ref = useRef<THREE.Mesh>(null);
+  useFrame(({ camera, clock }) => {
+    if (!ref.current) return;
+    ref.current.position.x = camera.position.x;
+    ref.current.position.z = camera.position.z - 40;
+    (ref.current.material as THREE.MeshLambertMaterial).emissiveIntensity = 0.15 + Math.sin(clock.elapsedTime) * 0.04;
+  });
+  return (
+    <mesh ref={ref} rotation={[-Math.PI / 2, 0, 0]} position={[0, -10, 0]}>
+      <planeGeometry args={[400, 400]} />
+      <meshLambertMaterial color="#3E9CC4" emissive="#7FD3F0" emissiveIntensity={0.15} />
+    </mesh>
   );
 }

@@ -1,11 +1,13 @@
 "use client";
 
-// Kontrol layar sentuh: joystick "mengambang" di separuh kiri layar + tombol lompat.
+// Kontrol layar sentuh: joystick "mengambang" di separuh kiri layar, tombol lompat,
+// dan tombol E yang muncul saat ada yang bisa diajak berinteraksi.
 // Menulis ke store.input SAJA (tidak ada komponen React yang berlangganan input),
 // sehingga menggerakkan joystick tidak memicu re-render.
 
 import { useRef, useState } from "react";
 import { useGameStore } from "@/store/useGameStore";
+import { Icon } from "./Icon";
 
 const RADIUS = 56; // px
 
@@ -17,6 +19,8 @@ function setInput(patch: Partial<{ x: number; y: number; jump: boolean }>) {
 export function VirtualJoystick() {
   const pointer = useRef<number | null>(null);
   const origin = useRef({ x: 0, y: 0 });
+  const near = useGameStore((s) => s.nearInteract !== null && s.dialog === null && s.quiz === null);
+  const interact = useGameStore((s) => s.interact);
   const [knob, setKnob] = useState<{ ox: number; oy: number; dx: number; dy: number } | null>(null);
 
   const onDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -68,19 +72,31 @@ export function VirtualJoystick() {
         )}
       </div>
 
-      <button
-        type="button"
-        aria-label="Lompat"
-        className="absolute bottom-[calc(2.5rem+env(safe-area-inset-bottom))] right-8 z-10 grid size-20 place-items-center rounded-full border-2 border-arka-500 bg-sogan-900/80 text-sm font-bold text-arka-500 shadow-xl active:scale-95 active:bg-arka-500 active:text-sogan-950"
-        onPointerDown={(e) => {
-          e.currentTarget.setPointerCapture(e.pointerId);
-          setInput({ jump: true });
-        }}
-        onPointerUp={() => setInput({ jump: false })}
-        onPointerCancel={() => setInput({ jump: false })}
-      >
-        LOMPAT
-      </button>
+      <div className="absolute bottom-[calc(2rem+env(safe-area-inset-bottom))] right-6 z-10 flex items-end gap-3">
+        {near && (
+          <button
+            type="button"
+            aria-label="Interaksi"
+            onClick={interact}
+            className="grid size-16 place-items-center rounded-full border-2 border-arka-500 bg-sogan-900/85 text-xl font-bold text-arka-500 shadow-xl active:scale-95"
+          >
+            E
+          </button>
+        )}
+        <button
+          type="button"
+          aria-label="Lompat"
+          className="grid size-20 place-items-center rounded-full border-2 border-arka-500 bg-sogan-900/85 text-arka-500 shadow-xl active:scale-95 active:bg-arka-500 active:text-sogan-950"
+          onPointerDown={(e) => {
+            e.currentTarget.setPointerCapture(e.pointerId);
+            setInput({ jump: true });
+          }}
+          onPointerUp={() => setInput({ jump: false })}
+          onPointerCancel={() => setInput({ jump: false })}
+        >
+          <Icon name="lompat" size={30} />
+        </button>
+      </div>
     </>
   );
 }

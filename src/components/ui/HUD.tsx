@@ -1,78 +1,165 @@
 "use client";
 
-// HUD permainan: skor, progres gapura (deret kawung yang menyala), cooldown, boost.
+// HUD petualangan. Hanya menampilkan yang relevan saat itu:
+//  - kiri atas: level, bilah XP, koin
+//  - kanan atas: misi saat ini + tombol jeda
+//  - atas tengah: papan soal saat berada di Simpang Tiga / Jembatan Persatuan
+//  - bawah tengah: prompt interaksi, toast, kartu fakta
 
-import Link from "next/link";
-import { useEffect, useState } from "react";
-import { useGameStore } from "@/store/useGameStore";
+import { levelOf } from "@/lib/progress";
+import { BRIDGE, WORLDS } from "@/lib/world/worlds";
+import { useShallow } from "zustand/react/shallow";
+import { currentQuest, useGameStore } from "@/store/useGameStore";
+import { Icon } from "./Icon";
+
+const LETTERS = ["A", "B", "C", "D"];
 
 export function HUD() {
-  const score = useGameStore((s) => s.score);
-  const streak = useGameStore((s) => s.streak);
-  const gatesSolved = useGameStore((s) => s.gatesSolved);
-  const gateCount = useGameStore((s) => s.gateCount);
-  const cooldownUntil = useGameStore((s) => s.cooldownUntil);
-  const boostUntil = useGameStore((s) => s.boostUntil);
-  const toast = useGameStore((s) => s.toast);
-  const [now, setNow] = useState(() => Date.now());
-
-  const timed = cooldownUntil > now || boostUntil > now;
-  useEffect(() => {
-    if (!timed) return;
-    const t = setInterval(() => setNow(Date.now()), 200);
-    return () => clearInterval(t);
-  }, [timed]);
-  // Catatan: `now` bisa sedikit basi saat cooldown baru diset, tetapi cooldownUntil
-  // selalu di masa depan sehingga `timed` tetap true dan interval segera memperbarui.
-
-  const cooldownS = Math.ceil((cooldownUntil - now) / 1000);
-
+  const phase = useGameStore((s) => s.phase);
+  const busy = useGameStore((s) => s.dialog !== null || s.quiz !== null);
+  if (phase !== "playing" && phase !== "paused") return null;
   return (
-    <div className="pointer-events-none absolute inset-x-0 top-0 z-20 p-3 pt-[calc(0.75rem+env(safe-area-inset-top))]">
-      <div className="flex items-start justify-between gap-3">
-        <div className="rounded-xl border border-arka-500/60 bg-sogan-950/75 px-4 py-2 backdrop-blur-sm">
-          <div className="text-[10px] uppercase tracking-[0.2em] text-mori-100/80">Skor</div>
-          <div className="font-judul text-2xl leading-none text-arka-500" data-testid="skor">
-            {score.toLocaleString("id-ID")}
-          </div>
-          {streak > 1 && <div className="mt-0.5 text-xs text-arka-400">beruntun ×{streak}</div>}
-        </div>
-
-        <div className="flex flex-col items-center rounded-xl border border-arka-500/60 bg-sogan-950/75 px-3 py-2 backdrop-blur-sm">
-          <div className="mb-1 text-[10px] uppercase tracking-[0.2em] text-mori-100/80">
-            Gapura {gatesSolved}/{gateCount}
-          </div>
-          <div className="flex gap-1">
-            {Array.from({ length: gateCount }, (_, i) => (
-              <span
-                key={i}
-                className={`size-3 rotate-45 rounded-[40%] border ${
-                  i < gatesSolved ? "border-arka-400 bg-arka-500 shadow-[0_0_8px_#E09F3E]" : i === gatesSolved ? "border-arka-500 bg-transparent" : "border-mori-100/30"
-                }`}
-              />
-            ))}
-          </div>
-        </div>
-
-        <Link
-          href="/"
-          className="pointer-events-auto rounded-xl border border-arka-500/60 bg-sogan-950/75 px-3 py-2 text-sm text-mori-50 backdrop-blur-sm hover:bg-sogan-900"
-        >
-          Keluar
-        </Link>
+    <div className="pointer-events-none absolute inset-0 z-20">
+      <div className="flex items-start justify-between gap-3 p-3 pt-[calc(0.75rem+env(safe-area-inset-top))]">
+        <ProfileBadge />
+        <QuestTracker />
       </div>
+      {!busy && <ZoneQuestion />}
+      <div className="absolute inset-x-0 bottom-[calc(1.25rem+env(safe-area-inset-bottom))] flex flex-col items-center gap-2 px-4">
+        <FactCard />
+        <Toast />
+        {!busy && <InteractPrompt />}
+      </div>
+    </div>
+  );
+}
 
-      <div className="mt-3 flex flex-col items-center gap-2">
-        {cooldownUntil > now && (
-          <div className="rounded-full bg-terakota-700 px-4 py-1.5 text-sm font-semibold text-white shadow-lg" role="status">
-            Tarik napas… gapura bisa dicoba lagi dalam {cooldownS} dtk
+function ProfileBadge() {
+  const xp = useGameStore((s) => s.profile.xp);
+  const coins = useGameStore((s) => s.profile.coins);
+  const { level, into, need } = levelOf(xp);
+  return (
+    <div className="panel-sogan flex items-center gap-3 px-3 py-2">
+      <div className="grid size-10 place-items-center rounded-full border-2 border-arka-500 font-judul text-lg text-arka-500" aria-label={`Level ${level}`}>
+        {level}
+      </div>
+      <div className="min-w-28">
+        <div className="flex justify-between gap-2 text-[11px] text-mori-100/80">
+          <span>Level {level}</span>
+          <span>
+            {into}/{need} XP
+          </span>
+        </div>
+        <div className="mt-1 h-2 overflow-hidden rounded-full bg-sogan-950">
+          <div className="h-full rounded-full bg-arka-500 transition-[width] duration-500" style={{ width: `${(into / need) * 100}%` }} />
+        </div>
+      </div>
+      <div className="flex items-center gap-1.5 border-l border-arka-500/30 pl-3" data-testid="koin">
+        <span className="size-4 rounded-full border-2 border-arka-500 bg-arka-500/40" aria-hidden />
+        <span className="font-bold text-mori-50">{coins}</span>
+      </div>
+    </div>
+  );
+}
+
+function QuestTracker() {
+  const quest = useGameStore(useShallow(currentQuest)); // useShallow: objek baru dengan isi sama tidak memicu render ulang
+  const worldName = useGameStore((s) => WORLDS[s.world].nama);
+  const coinCount = useGameStore((s) => s.run.coins.length);
+  const coinTotal = useGameStore((s) => WORLDS[s.world].coins.length);
+  const pause = useGameStore((s) => s.pause);
+  return (
+    <div className="flex items-start gap-2">
+      <div className="panel-sogan max-w-64 px-3 py-2" data-testid="misi">
+        <div className="text-[11px] text-arka-400">{worldName}</div>
+        <div className="text-sm font-semibold leading-snug text-mori-50">{quest.title}</div>
+        {quest.detail && <div className="text-xs text-mori-100/75">{quest.detail}</div>}
+        {coinTotal > 0 && (
+          <div className="mt-1 text-xs text-mori-100/60">
+            Koin wilayah {coinCount}/{coinTotal}
           </div>
         )}
-        {boostUntil > now && cooldownUntil <= now && (
-          <div className="rounded-full bg-pisang-700 px-4 py-1.5 text-sm font-semibold text-white shadow-lg">⚡ Semangat pahlawan! Lari +30 %</div>
-        )}
-        {toast && <div className="rounded-full bg-sogan-900 px-4 py-1.5 text-sm text-mori-50 shadow-lg">{toast}</div>}
       </div>
+      <button type="button" onClick={pause} className="panel-sogan pointer-events-auto grid size-10 place-items-center text-mori-50 hover:text-arka-500" aria-label="Jeda (Esc)">
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden>
+          <rect x="3" y="2" width="3.5" height="12" rx="1" fill="currentColor" />
+          <rect x="9.5" y="2" width="3.5" height="12" rx="1" fill="currentColor" />
+        </svg>
+      </button>
+    </div>
+  );
+}
+
+/** Papan soal untuk tantangan yang dijawab dengan BERGERAK (jalur / pijakan). */
+function ZoneQuestion() {
+  const zone = useGameStore((s) => s.zone);
+  const pathSolved = useGameStore((s) => s.pathSolved);
+  const bridgeRow = useGameStore((s) => s.bridgeRow);
+  const tantangan = useGameStore((s) => s.tantangan);
+  const bank = useGameStore((s) => s.bank);
+  let soalId: string | null = null;
+  let hint = "";
+  if (zone === "simpang" && !pathSolved) {
+    soalId = tantangan.simpangTiga;
+    hint = "Masuki jalur dengan jawaban yang benar. Jalur yang salah akan runtuh.";
+  } else if (zone === "jembatan" && bridgeRow < BRIDGE.rows.length) {
+    soalId = tantangan.jembatan[bridgeRow];
+    hint = `Lompat ke pijakan yang benar (${bridgeRow + 1}/${BRIDGE.rows.length}).`;
+  }
+  if (!soalId) return null;
+  const soal = bank[soalId];
+  return (
+    <div className="absolute inset-x-0 top-24 flex justify-center px-4" role="status" data-testid="papan-soal">
+      <div className="panel-mori max-w-xl px-5 py-3 text-center">
+        <p className="font-semibold text-sogan-950">{soal.prompt}</p>
+        <div className="mt-2 flex flex-wrap justify-center gap-2 text-sm text-sogan-900">
+          {soal.choices.map((c, i) => (
+            <span key={i} className="rounded-md bg-mori-100 px-2 py-0.5">
+              <b className="text-kayu-700">{LETTERS[i]}</b> {c}
+            </span>
+          ))}
+        </div>
+        <p className="mt-2 text-xs text-kayu-700">{hint}</p>
+      </div>
+    </div>
+  );
+}
+
+function InteractPrompt() {
+  const near = useGameStore((s) => s.nearInteract);
+  const label = useGameStore((s) => WORLDS[s.world].interactables.find((i) => i.id === s.nearInteract)?.label);
+  const interact = useGameStore((s) => s.interact);
+  const defeated = useGameStore((s) => s.guardian.defeated);
+  const opened = useGameStore((s) => (near === "gerbangKeberanian" && s.gate1Open) || (near === "gerbangKejujuran" && s.gate2Open));
+  if (!near || !label || opened || (near === "penjaga" && defeated)) return null;
+  return (
+    <button type="button" onClick={interact} className="panel-sogan pointer-events-auto flex items-center gap-2 px-3 py-2 text-sm text-mori-50" data-testid="prompt">
+      <kbd className="grid size-7 place-items-center rounded-md border-2 border-arka-500 bg-sogan-950 font-bold text-arka-500">E</kbd>
+      {label}
+    </button>
+  );
+}
+
+function Toast() {
+  const toast = useGameStore((s) => s.toast);
+  if (!toast) return null;
+  return (
+    <div className="panel-sogan px-4 py-1.5 text-sm font-semibold text-arka-400" role="status">
+      {toast}
+    </div>
+  );
+}
+
+function FactCard() {
+  const fact = useGameStore((s) => s.fact);
+  if (!fact) return null;
+  return (
+    <div className="panel-mori flex max-w-md items-start gap-2 px-4 py-2 text-sm text-sogan-950" role="status">
+      <Icon name="arka" size={18} className="mt-0.5 shrink-0 text-kayu-700" />
+      <p>
+        <b className="text-pisang-700">Benar. </b>
+        {fact}
+      </p>
     </div>
   );
 }

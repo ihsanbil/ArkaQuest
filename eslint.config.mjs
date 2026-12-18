@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Hasil build pratinjau artifact (lokal, tidak di-commit).
+    "artifact-build/**",
   ]),
 ]);
 

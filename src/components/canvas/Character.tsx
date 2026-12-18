@@ -9,7 +9,7 @@ import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef, type RefObject } from "react";
 import * as THREE from "three";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
-import type { CharacterId } from "@/lib/backend/types";
+import type { CharacterId } from "@/lib/characters";
 
 export type AnimName =
   | "Unarmed_Idle"
@@ -35,13 +35,17 @@ type Props = {
   id: CharacterId;
   /** Ditulis oleh Player setiap frame; Character menyilang-pudar (crossfade) saat berubah. */
   anim: RefObject<AnimName>;
+  /** Skala tambahan (mis. Penjaga Candi raksasa). */
+  scale?: number;
+  /** Warna pengali material (mis. batu untuk Penjaga). Material di-clone agar karakter lain tidak ikut berubah. */
+  tint?: string;
 };
 
-export function Character({ id, anim }: Props) {
+export function Character({ id, anim, scale = 1, tint }: Props) {
   const { scene } = useGLTF(MODEL_URL(id), false, true);
   const { animations } = useGLTF(ANIM_URL, false, true);
   // Clone agar satu model bisa dipakai banyak pemain tanpa berbagi tulang.
-  const model = useMemo(() => cloneForPlayer(scene), [scene]);
+  const model = useMemo(() => cloneForPlayer(scene, tint), [scene, tint]);
   const root = useRef<THREE.Group>(null);
   const { actions } = useAnimations(animations, root);
   const current = useRef<AnimName | null>(null);
@@ -53,17 +57,24 @@ export function Character({ id, anim }: Props) {
   });
 
   return (
-    <group ref={root} scale={CHARACTER_SCALE}>
+    <group ref={root} scale={CHARACTER_SCALE * scale}>
       <primitive object={model} />
     </group>
   );
 }
 
 /** Clone dengan tulang sendiri; matikan frustum culling karena bounding box skinned mesh statis tidak akurat. */
-function cloneForPlayer(scene: THREE.Object3D) {
+function cloneForPlayer(scene: THREE.Object3D, tint?: string) {
   const model = cloneSkinned(scene);
   model.traverse((o) => {
-    if ((o as THREE.Mesh).isMesh) o.frustumCulled = false;
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    mesh.frustumCulled = false;
+    if (tint) {
+      const mat = (mesh.material as THREE.MeshStandardMaterial).clone();
+      mat.color.multiply(new THREE.Color(tint));
+      mesh.material = mat;
+    }
   });
   return model;
 }

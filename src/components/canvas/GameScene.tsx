@@ -1,18 +1,19 @@
 "use client";
 
 // Kanvas 3D utama. Dimuat dengan dynamic(..., { ssr: false }) agar three.js
-// tidak ikut di bundle halaman lain.
+// tidak ikut di bundle halaman lain. Satu kanvas untuk semua dunia; saat
+// pindah dunia, <Physics> diberi key baru sehingga isinya dibangun ulang.
 
 import { AdaptiveDpr, KeyboardControls, PerformanceMonitor } from "@react-three/drei";
-import { Canvas } from "@react-three/fiber";
+import { Canvas, useThree } from "@react-three/fiber";
 import { Physics } from "@react-three/rapier";
-import { Suspense, useMemo } from "react";
-import { buildLevel } from "@/lib/level/jalanParaPahlawan";
+import { Suspense, useEffect } from "react";
+import { WORLDS } from "@/lib/world/worlds";
 import { useGameStore } from "@/store/useGameStore";
-import { ArkaSun, FinishBeacon, Lighting, Sky } from "./Environment";
-import { LevelTrack } from "./LevelTrack";
-import { Player } from "./Player";
-import { QuizGate } from "./QuizGate";
+import { Lighting, Sky, Water } from "./Environment";
+import { Coins, Guardian, KnowledgeBridge, Npc, PathFork, Portals, UnlockGate } from "./Interactives";
+import { Player, orbit } from "./Player";
+import { Terrain } from "./Terrain";
 
 const KEY_MAP = [
   { name: "forward", keys: ["ArrowUp", "KeyW"] },
@@ -23,16 +24,16 @@ const KEY_MAP = [
 ];
 
 export default function GameScene({ onReady }: { onReady?: () => void }) {
-  const gateCount = useGameStore((s) => s.gateCount);
   const quality = useGameStore((s) => s.quality);
-  const level = useMemo(() => buildLevel(gateCount), [gateCount]);
+  const worldId = useGameStore((s) => s.world);
 
   return (
     <KeyboardControls map={KEY_MAP}>
       <Canvas
+        shadows={quality === "high"}
         dpr={quality === "low" ? [1, 1.25] : [1, 2]}
         gl={{ antialias: quality !== "low", powerPreference: "high-performance", stencil: false }}
-        camera={{ fov: 60, near: 0.1, far: 200, position: [0, 4.2, 10] }}
+        camera={{ fov: 60, near: 0.1, far: 260, position: [0, 4, 14] }}
         onCreated={() => onReady?.()}
       >
         <PerformanceMonitor
@@ -40,20 +41,94 @@ export default function GameScene({ onReady }: { onReady?: () => void }) {
           onIncline={() => useGameStore.setState((s) => ({ quality: s.quality === "low" ? "mid" : s.quality }))}
         />
         <AdaptiveDpr pixelated />
-        <Lighting />
+        <CameraDrag />
+        <Lighting quality={quality} />
         <Sky />
-        <ArkaSun />
+        <Water />
         <Suspense fallback={null}>
-          <Physics gravity={[0, 0, 0]}>
-            <LevelTrack level={level} />
-            {level.gates.map((g) => (
-              <QuizGate key={g.index} gate={g} />
-            ))}
-            <FinishBeacon level={level} />
-            <Player level={level} />
+          <Physics key={worldId} gravity={[0, 0, 0]}>
+            <WorldContent />
           </Physics>
         </Suspense>
       </Canvas>
     </KeyboardControls>
   );
+}
+
+function WorldContent() {
+  const worldId = useGameStore((s) => s.world);
+  const world = WORLDS[worldId];
+  const talkedSekar = useGameStore((s) => s.talkedSekar);
+  const gate1Open = useGameStore((s) => s.gate1Open);
+  const gate2Open = useGameStore((s) => s.gate2Open);
+  const firstVisit = useGameStore((s) => s.profile.completed.length === 0);
+
+  return (
+    <>
+      <Terrain world={world} />
+      <Coins world={world} />
+      <Player world={world} />
+      {worldId === "alun-alun" ? (
+        <>
+          <Portals world={world} />
+          <Npc id="kiArka" name="Ki Arka" character="mage" pos={[3, 0, 0]} faceYaw={-0.6} highlight={firstVisit} />
+        </>
+      ) : (
+        <>
+          <Npc id="nyiSekar" name="Nyi Sekar" character="rogue-hooded" pos={[3, 0, -3]} faceYaw={-0.5} highlight={!talkedSekar} />
+          <UnlockGate z={-22} name="Gerbang Keberanian" open={gate1Open} />
+          <PathFork />
+          <KnowledgeBridge />
+          <UnlockGate z={-104} name="Gerbang Kejujuran" open={gate2Open} />
+          <Guardian />
+        </>
+      )}
+    </>
+  );
+}
+
+/** Seret mouse/jari di kanvas untuk memutar kamera, roda mouse untuk zoom. */
+function CameraDrag() {
+  const el = useThree((s) => s.gl.domElement);
+  useEffect(() => {
+    let dragging = false;
+    let lastX = 0;
+    let lastY = 0;
+    const down = (e: PointerEvent) => {
+      dragging = true;
+      lastX = e.clientX;
+      lastY = e.clientY;
+      el.setPointerCapture(e.pointerId);
+    };
+    const move = (e: PointerEvent) => {
+      if (!dragging) return;
+      orbit.yaw -= (e.clientX - lastX) * 0.006;
+      orbit.pitch = Math.min(1.1, Math.max(0.08, orbit.pitch + (e.clientY - lastY) * 0.004));
+      lastX = e.clientX;
+      lastY = e.clientY;
+    };
+    const up = () => {
+      dragging = false;
+    };
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault();
+      orbit.distance = Math.min(12, Math.max(4, orbit.distance + e.deltaY * 0.01));
+    };
+    const noMenu = (e: Event) => e.preventDefault();
+    el.addEventListener("pointerdown", down);
+    el.addEventListener("pointermove", move);
+    el.addEventListener("pointerup", up);
+    el.addEventListener("pointercancel", up);
+    el.addEventListener("wheel", wheel, { passive: false });
+    el.addEventListener("contextmenu", noMenu);
+    return () => {
+      el.removeEventListener("pointerdown", down);
+      el.removeEventListener("pointermove", move);
+      el.removeEventListener("pointerup", up);
+      el.removeEventListener("pointercancel", up);
+      el.removeEventListener("wheel", wheel);
+      el.removeEventListener("contextmenu", noMenu);
+    };
+  }, [el]);
+  return null;
 }

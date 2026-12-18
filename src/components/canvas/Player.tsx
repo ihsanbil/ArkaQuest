@@ -3,82 +3,84 @@
 // Pemain lokal: Rapier KinematicCharacterController + kamera orang ketiga.
 //
 // Alur tiap frame (useFrame):
-//   1. Baca input & event dari store (getState, tanpa re-render).
-//   2. Hitung kecepatan: gerak horizontal, gravitasi, lompat, pantulan (knockback).
-//   3. Controller mengoreksi gerak agar tidak menembus lantai/dinding gapura.
-//   4. Cek pemicu berbasis posisi: gapura, jatuh, garis finis.
-//   5. Pilih animasi & gerakkan kamera.
+//   1. Event dari store (respawn, efek serangan).
+//   2. Input (keyboard / joystick) → arah gerak relatif terhadap kamera.
+//   3. Controller mengoreksi gerak agar tidak menembus tanah & dinding.
+//   4. Cek posisi: interaksi terdekat, portal, koin, pijakan, checkpoint, jatuh.
+//   5. Animasi, arah hadap, dan kamera.
+// Semua pemicu memakai cek posisi biasa (bukan sensor fisika): mudah dijelaskan.
 
 import { useKeyboardControls } from "@react-three/drei";
-import { useFrame } from "@react-three/fiber";
+import { useFrame, useThree } from "@react-three/fiber";
 import { CapsuleCollider, RigidBody, useRapier, type RapierCollider, type RapierRigidBody } from "@react-three/rapier";
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
-import type { Level } from "@/lib/level/jalanParaPahlawan";
 import { suara } from "@/lib/audio";
+import { BRIDGE, PATHS, type World } from "@/lib/world/worlds";
 import { useGameStore } from "@/store/useGameStore";
 import { Character, type AnimName } from "./Character";
 
-// --- Konstanta fisika (acuan ukuran rintangan di level) ---
-const RUN_SPEED = 6; // m/s
-const BOOST_FACTOR = 1.3; // +30 % setelah jawaban benar
-const JUMP_SPEED = 9; // m/s
-const GRAVITY = 24; // m/s²
+const RUN_SPEED = 6;
+const JUMP_SPEED = 9;
+const GRAVITY = 24;
 const MAX_FALL = 30;
 const COYOTE_S = 0.12; // masih boleh lompat sesaat setelah meninggalkan tepi
-const JUMP_BUFFER_S = 0.1; // tombol lompat yang ditekan sedikit sebelum mendarat tetap dihitung
+const JUMP_BUFFER_S = 0.12; // tombol lompat sedikit sebelum mendarat tetap dihitung
 const CAPSULE_RADIUS = 0.35;
-const CAPSULE_HALF = 0.525; // setengah tinggi bagian silinder → total ±1,75 m
-const GATE_TRIGGER_DEPTH = 1.3; // jarak di depan gapura yang memicu soal
+const CAPSULE_HALF = 0.525;
 
-// Objek sementara dipakai ulang (hindari alokasi per frame).
+/** Kamera orbit: diubah oleh seret mouse/jari (CameraDrag), dibaca di sini. */
+export const orbit = { yaw: 0, pitch: 0.38, distance: 7 };
+/** Posisi pemain terakhir, untuk efek visual komponen lain (dibaca di useFrame). */
+export const playerPos = new THREE.Vector3();
+
 const _move = new THREE.Vector3();
 const _camTarget = new THREE.Vector3();
 const _lookAt = new THREE.Vector3();
-const CAMERA_OFFSET = new THREE.Vector3(0, 4.2, 7.5);
 
 type Keys = { forward: boolean; back: boolean; left: boolean; right: boolean; jump: boolean };
 
-export function Player({ level }: { level: Level }) {
+export function Player({ world }: { world: World }) {
   const body = useRef<RapierRigidBody>(null);
   const collider = useRef<RapierCollider>(null);
   const visual = useRef<THREE.Group>(null);
   const anim = useRef<AnimName>("Unarmed_Idle");
   const character = useGameStore((s) => s.character);
-  const { world } = useRapier();
+  const camera = useThree((s) => s.camera);
+  const { world: physics } = useRapier();
   const [, getKeys] = useKeyboardControls<keyof Keys>();
+  const controller = useRef<ReturnType<typeof physics.createCharacterController> | null>(null);
 
-  const controller = useRef<ReturnType<typeof world.createCharacterController> | null>(null);
   const st = useRef({
     vy: 0,
-    knock: new THREE.Vector3(),
     grounded: false,
     sinceGrounded: 0,
     jumpBuffer: 0,
     jumpHeld: false,
-    yaw: Math.PI, // menghadap -Z (arah maju)
+    yaw: Math.PI,
     oneShotUntil: 0,
-    landedAt: 0,
-    seen: { knock: 0, respawn: 0, cheer: 0 },
-    finishing: false,
+    seen: { respawn: useGameStore.getState().respawnSeq, attack: 0, guardianAttack: 0, cheer: 0 },
+    lastCheckpoint: "",
+    portalWarned: "",
   });
 
   useEffect(() => {
-    const c = world.createCharacterController(0.02);
-    c.enableAutostep(0.45, 0.25, false); // naik anak tangga ≤ 45 cm tanpa lompat
+    const c = physics.createCharacterController(0.02);
+    c.enableAutostep(0.45, 0.25, false);
     c.enableSnapToGround(0.3);
     c.setMaxSlopeClimbAngle((50 * Math.PI) / 180);
     c.setApplyImpulsesToDynamicBodies(false);
     controller.current = c;
-    const s = useGameStore.getState();
-    st.current.seen = { knock: s.knockbackSeq, respawn: s.respawnSeq, cheer: s.cheerSeq };
+    orbit.yaw = 0;
+    const fx = useGameStore.getState().fx;
+    st.current.seen = { ...st.current.seen, attack: fx.attack, guardianAttack: fx.guardianAttack, cheer: fx.cheer };
     return () => {
-      world.removeCharacterController(c);
+      physics.removeCharacterController(c);
       controller.current = null;
     };
-  }, [world]);
+  }, [physics]);
 
-  useFrame((state, rawDt) => {
+  useFrame((_, rawDt) => {
     const rb = body.current;
     const col = collider.current;
     const c = controller.current;
@@ -88,31 +90,32 @@ export function Player({ level }: { level: Level }) {
     const p = st.current;
     const now = performance.now() / 1000;
 
-    // --- 1. Event dari store ---
+    // --- 1. Event ---
     if (s.respawnSeq !== p.seen.respawn) {
       p.seen.respawn = s.respawnSeq;
-      const cp = level.checkpoints[Math.min(s.gatesSolved, level.checkpoints.length - 1)];
-      rb.setTranslation({ x: cp[0], y: cp[1] + 0.2, z: cp[2] }, true);
+      const [x, y, z] = s.checkpoint;
+      rb.setTranslation({ x, y: y + 0.3, z }, true);
       p.vy = 0;
-      p.knock.set(0, 0, 0);
-      p.yaw = Math.PI;
       return;
     }
-    if (s.knockbackSeq !== p.seen.knock) {
-      p.seen.knock = s.knockbackSeq;
-      p.knock.set(0, 0, 7.5); // terpental mundur (+Z)
-      p.vy = 6;
-      anim.current = "Hit_A";
-      p.oneShotUntil = now + 0.7;
+    if (s.fx.attack !== p.seen.attack) {
+      p.seen.attack = s.fx.attack;
+      anim.current = "Interact";
+      p.oneShotUntil = now + 0.9;
     }
-    if (s.cheerSeq !== p.seen.cheer) {
-      p.seen.cheer = s.cheerSeq;
+    if (s.fx.guardianAttack !== p.seen.guardianAttack) {
+      p.seen.guardianAttack = s.fx.guardianAttack;
+      anim.current = "Hit_A";
+      p.oneShotUntil = now + 0.8;
+    }
+    if (s.fx.cheer !== p.seen.cheer) {
+      p.seen.cheer = s.fx.cheer;
       anim.current = "Cheer";
-      p.oneShotUntil = now + (s.phase === "finished" ? 99 : 1.2);
+      p.oneShotUntil = now + 1.6;
     }
 
-    // --- 2. Kecepatan ---
-    const canMove = s.phase === "playing" && now >= p.oneShotUntil - 0.5;
+    // --- 2. Input relatif kamera ---
+    const locked = s.phase !== "playing" || !!s.dialog || !!s.quiz || s.guardian.active;
     const keys = getKeys();
     let ix = s.input.x + (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
     let iy = s.input.y + (keys.forward ? 1 : 0) - (keys.back ? 1 : 0);
@@ -121,16 +124,13 @@ export function Player({ level }: { level: Level }) {
       ix /= len;
       iy /= len;
     }
-    if (!canMove) {
-      ix = 0;
-      iy = 0;
-    }
-    const speed = RUN_SPEED * (Date.now() < s.boostUntil ? BOOST_FACTOR : 1);
-    // Kamera selalu di belakang (arah maju = -Z), jadi input "atas" = -Z.
-    _move.set(ix * speed, 0, -iy * speed);
+    if (locked || now < p.oneShotUntil - 0.3) ix = iy = 0;
+    // Arah maju = menjauhi kamera. yaw 0 → kamera di +Z, maju ke -Z.
+    const sin = Math.sin(orbit.yaw);
+    const cos = Math.cos(orbit.yaw);
+    _move.set((ix * cos - iy * sin) * RUN_SPEED, 0, (-ix * sin - iy * cos) * RUN_SPEED);
 
-    // Lompat dengan coyote time + jump buffer.
-    const jumpPressed = canMove && (s.input.jump || keys.jump);
+    const jumpPressed = !locked && (s.input.jump || keys.jump);
     if (jumpPressed && !p.jumpHeld) p.jumpBuffer = JUMP_BUFFER_S;
     p.jumpHeld = jumpPressed;
     p.jumpBuffer = Math.max(0, p.jumpBuffer - dt);
@@ -142,83 +142,110 @@ export function Player({ level }: { level: Level }) {
       suara.lompat();
     }
     p.vy = Math.max(p.vy - GRAVITY * dt, -MAX_FALL);
-    p.knock.multiplyScalar(Math.exp(-4 * dt)); // pantulan meluruh cepat
 
-    // --- 3. Gerak terkoreksi oleh character controller ---
-    const desired = {
-      x: (_move.x + p.knock.x) * dt,
-      y: p.vy * dt,
-      z: (_move.z + p.knock.z) * dt,
-    };
-    c.computeColliderMovement(col, desired);
+    // --- 3. Gerak terkoreksi ---
+    c.computeColliderMovement(col, { x: _move.x * dt, y: p.vy * dt, z: _move.z * dt });
     const m = c.computedMovement();
-    const wasGrounded = p.grounded;
     p.grounded = c.computedGrounded();
     if (p.grounded && p.vy < 0) p.vy = 0;
-    if (!p.grounded && p.vy > 0 && m.y < desired.y * 0.5) p.vy = 0; // kepala membentur sesuatu
+    if (!p.grounded && p.vy > 0 && m.y < p.vy * dt * 0.5) p.vy = 0; // kepala membentur sesuatu
     const pos = rb.translation();
-    const next = { x: pos.x + m.x, y: pos.y + m.y, z: pos.z + m.z };
-    rb.setNextKinematicTranslation(next);
+    const x = pos.x + m.x;
+    const y = pos.y + m.y;
+    const z = pos.z + m.z;
+    rb.setNextKinematicTranslation({ x, y, z });
+    playerPos.set(x, y, z);
 
-    // --- 4. Pemicu berbasis posisi ---
+    // --- 4. Cek posisi ---
     if (s.phase === "playing") {
-      const gate = level.gates[s.gatesSolved];
-      if (gate && Math.abs(next.x) < 2.6 && next.z > gate.z && next.z < gate.z + GATE_TRIGGER_DEPTH && Date.now() >= s.cooldownUntil) {
-        anim.current = "Interact";
-        p.oneShotUntil = now + 0.5;
-        void s.triggerGate(gate.index);
+      // Titik interaksi terdekat (NPC, prasasti, Penjaga).
+      let near: string | null = null;
+      let best = Infinity;
+      for (const it of world.interactables) {
+        const d = Math.hypot(x - it.pos[0], z - it.pos[2]);
+        if (d < it.radius && d < best) {
+          best = d;
+          near = it.id;
+        }
       }
-      if (next.y < level.killY) s.fellOff();
-      if (!p.finishing && s.gatesSolved >= s.gateCount && next.z < level.finish.z) {
-        p.finishing = true;
-        void s.finish().finally(() => {
-          p.finishing = false;
-        });
+      s.setNear(near);
+
+      for (const portal of world.portals) {
+        const d = Math.hypot(x - portal.pos[0], z - portal.pos[2]);
+        if (d < 1.4) {
+          if (portal.worldId) return s.enterWorld(portal.worldId);
+          if (p.portalWarned !== portal.id) {
+            p.portalWarned = portal.id;
+            s.showToast(`${portal.nama} masih tertutup. Wilayah ini sedang disiapkan.`);
+          }
+        } else if (p.portalWarned === portal.id && d > 3) p.portalWarned = "";
       }
+
+      for (const coin of world.coins) {
+        if (Math.abs(x - coin.pos[0]) < 1 && Math.abs(z - coin.pos[2]) < 1 && Math.abs(y + 1 - coin.pos[1]) < 1.6) s.collectCoin(coin.id);
+      }
+
+      if (world.id === "lembah-pahlawan") {
+        s.setZone(z < -38 && z > -70 ? "simpang" : z < -76 && z > -95 && s.bridgeRow < BRIDGE.rows.length ? "jembatan" : null);
+
+        if (p.grounded && z < PATHS.fragileFrom && z > PATHS.fragileTo) {
+          PATHS.xs.forEach((px, i) => Math.abs(x - px) < PATHS.width / 2 && s.stepPath(i));
+        }
+        if (p.grounded) {
+          BRIDGE.rows.forEach((rz, r) =>
+            BRIDGE.xs.forEach((bx, col) => {
+              if (Math.abs(z - rz) < BRIDGE.size / 2 && Math.abs(x - bx) < BRIDGE.size / 2) s.stepBridge(r, col);
+            }),
+          );
+        }
+        // Checkpoint maju sesuai progres; tidak pernah mundur.
+        const cp = z < -113 ? "pelataran" : z < -76 && s.pathSolved ? "jembatan" : z < -34 && s.gate1Open ? "simpang" : "";
+        const order = ["", "simpang", "jembatan", "seberang", "pelataran"];
+        if (cp && order.indexOf(cp) > order.indexOf(p.lastCheckpoint)) {
+          p.lastCheckpoint = cp;
+          s.reachCheckpoint(cp);
+        }
+      }
+
+      if (y < world.killY) s.fellOff();
     }
 
-    // --- 5. Animasi, arah hadap, kamera ---
+    // --- 5. Animasi, hadap, kamera ---
     const moving = Math.hypot(_move.x, _move.z) > 0.1;
     if (moving) p.yaw = Math.atan2(_move.x, _move.z);
-    if (visual.current) {
-      const cur = visual.current.rotation.y;
-      let diff = p.yaw - cur;
-      diff = Math.atan2(Math.sin(diff), Math.cos(diff));
-      visual.current.rotation.y = cur + diff * Math.min(1, dt * 12);
+    if (s.guardian.active) {
+      p.yaw = Math.PI; // menghadap Penjaga (-Z)
+      orbit.yaw += (0 - orbit.yaw) * Math.min(1, dt * 3);
     }
-    if (!wasGrounded && p.grounded) p.landedAt = now;
+    if (visual.current) {
+      let diff = p.yaw - visual.current.rotation.y;
+      diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+      visual.current.rotation.y += diff * Math.min(1, dt * 12);
+    }
     if (now >= p.oneShotUntil) {
       if (!p.grounded) anim.current = p.vy > 0 ? "Jump_Start" : "Jump_Idle";
-      else if (now - p.landedAt < 0.15 && !moving) anim.current = "Jump_Land";
       else if (moving) anim.current = "Running_A";
       else anim.current = "Unarmed_Idle";
     }
 
-    const cam = state.camera;
-    _camTarget.set(next.x * 0.6, next.y, next.z).add(CAMERA_OFFSET);
-    cam.position.lerp(_camTarget, 1 - Math.exp(-6 * dt));
-    _lookAt.set(next.x * 0.8, next.y + 1.2, next.z - 4);
-    cam.lookAt(_lookAt);
+    const horiz = orbit.distance * Math.cos(orbit.pitch);
+    _camTarget.set(x + Math.sin(orbit.yaw) * horiz, y + 1.4 + orbit.distance * Math.sin(orbit.pitch), z + Math.cos(orbit.yaw) * horiz);
+    camera.position.lerp(_camTarget, 1 - Math.exp(-10 * dt));
+    _lookAt.set(x, y + 1.4, z);
+    camera.lookAt(_lookAt);
   });
 
-  const start = level.checkpoints[0];
+  const [sx, sy, sz] = world.spawn;
   return (
-    <RigidBody ref={body} type="kinematicPosition" colliders={false} position={start} enabledRotations={[false, false, false]}>
+    <RigidBody ref={body} type="kinematicPosition" colliders={false} position={[sx, sy + 0.1, sz]} enabledRotations={[false, false, false]}>
       <CapsuleCollider ref={collider} args={[CAPSULE_HALF, CAPSULE_RADIUS]} position={[0, CAPSULE_HALF + CAPSULE_RADIUS, 0]} />
       <group ref={visual} rotation={[0, Math.PI, 0]}>
         <Character id={character} anim={anim} />
       </group>
-      <BlobShadow />
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.03, 0]} renderOrder={1}>
+        <circleGeometry args={[0.5, 20]} />
+        <meshBasicMaterial color="#1E3A1E" transparent opacity={0.3} depthWrite={false} />
+      </mesh>
     </RigidBody>
-  );
-}
-
-/** Bayangan bulat murah di bawah kaki (pengganti shadow map di mobile). */
-function BlobShadow() {
-  return (
-    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]} renderOrder={1}>
-      <circleGeometry args={[0.55, 24]} />
-      <meshBasicMaterial color="#2C1A11" transparent opacity={0.35} depthWrite={false} />
-    </mesh>
   );
 }

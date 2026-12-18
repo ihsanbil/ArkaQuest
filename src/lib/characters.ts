@@ -1,4 +1,5 @@
-import type { CharacterId } from "@/lib/backend/types";
+/** Id karakter = nama file model di public/models/characters/<id>.glb */
+export type CharacterId = "rogue" | "rogue-hooded" | "knight" | "mage" | "barbarian";
 
 // Lima karakter KayKit (CC0) dengan nama bernuansa Nusantara.
 export const CHARACTERS: { id: CharacterId; nama: string; peran: string; warna: string }[] = [
