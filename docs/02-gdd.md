@@ -113,7 +113,7 @@ poin_soal = round(poin_dasar × faktor_waktu × faktor_percobaan) + bonus_streak
 
 ## 7. Alur Layar
 
-1. **Join (`/`)** — Logo ArkaQuest bersinar, input PIN 6 digit (keypad numerik), lalu nama (maks. 16 karakter), lalu pilih avatar (karakter low-poly prosedural: 6 warna kain + 3 jenis penutup kepala: udeng, peci, kerudung).
+1. **Join (`/`)** — Logo ArkaQuest bersinar, input PIN 6 digit (keypad numerik), lalu nama (maks. 16 karakter), lalu pilih avatar: **5 karakter 3D ber-rig** (KayKit, CC0) × 6 warna kain bernuansa Sogan (warna pakaian diganti di kode dengan memetakan ulang palet tekstur).
 2. **Lobi 3D** — Pelataran kecil; daftar nama pemain lain (dari polling) mengapung sebagai lentera cahaya. Pemain sudah bisa berjalan/lompat untuk pemanasan kontrol. Banner: "Menunggu guru memulai…".
 3. **Countdown** — 3-2-1 dengan bunyi gong, kamera menyapu lintasan.
 4. **Main** — HUD: skor (emas, kiri atas), progres gate `3/8` berbentuk deret kawung yang menyala, mini leaderboard top-5 (kanan atas, bisa diciutkan di mobile), timer room.
@@ -129,8 +129,11 @@ poin_soal = round(poin_dasar × faktor_waktu × faktor_percobaan) + bonus_streak
 - Gapura: siluet *candi bentar* / gapura paduraksa bergaya *low-poly*, ukiran sebagai tekstur normal/emissive mask; saat aktif, ukiran berpendar `emissive #E09F3E` intensitas berdenyut.
 - Lighting: `hemisphereLight` (langit `#FFE4B5`, tanah `#6B4423`) + satu `directionalLight` golden hour sudut rendah; fog `#F3E5AB` (near 30, far 90) yang juga menyembunyikan batas pandang.
 - Langit: gradien shader sederhana (krem → jingga keemasan), matahari = sprite bercahaya di arah finis.
-- Gaya: *stylized low-poly*, flat-shaded dengan sedikit gradien — murah dirender dan tidak lekang waktu. **Semua geometri dibangun di kode** (box, silinder, `ExtrudeGeometry` untuk siluet gapura) tanpa file model eksternal: 100 % orisinal dan tanpa risiko lisensi.
-- **Pemain lain = "arwah cahaya":** bola cahaya emas semi-transparan dengan label nama, meluncur halus mengikuti lintasan. Desain ini sengaja dipilih karena data posisi datang setiap ±2 detik (batas Realtime paket gratis), sekaligus menegaskan filosofi Arka: setiap pelajar adalah cahaya yang sedang menuju puncak.
+- Gaya: *stylized low-poly*, flat-shaded dengan sedikit gradien — murah dirender dan tidak lekang waktu. **Lintasan & gapura dibangun di kode** (box, silinder, `ExtrudeGeometry` untuk siluet gapura). **Karakter** memakai model ber-rig KayKit Adventurers (CC0) dengan animasi: `Unarmed_Idle` (diam), `Running_A`/`Walking_A` (lari), `Jump_Start`→`Jump_Idle`→`Jump_Land` (lompat), `Hit_A` (terpental saat salah), `Cheer` (benar & podium), `Death_A` (jatuh ke jurang), `Interact` (menyentuh gapura), `Sit_Floor_Idle` (menunggu di lobi). Transisi antarklip memakai *crossfade* 0,15 detik.
+
+![Karakter berlari](img/karakter-lari.png)
+![Karakter terpental](img/karakter-terpental.png)
+- **Pemain lain = karakter 3D yang sama**, dengan aura emas tipis dan label nama. Karena posisi mereka datang setiap ±2 detik (batas Realtime paket gratis), karakter digerakkan mulus **menyusuri jalur lintasan** di antara dua titik data dengan animasi lari, bukan teleport. Mereka tidak ikut dihitung fisikanya.
 
 **Audio** — gamelan pentatonis (slendro) yang ringan: loop eksplorasi, *bonang* untuk benar, *gong* untuk countdown & finis, kendang pendek untuk lompat. **Disintesis langsung dengan Web Audio API** (oscillator + envelope, tangga nada slendro), tanpa file audio. Ukurannya 0 KB dan sepenuhnya orisinal. Audio dimulai setelah interaksi pertama (kebijakan autoplay browser).
 

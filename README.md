@@ -94,7 +94,14 @@ npm run dev
 
 Next.js (App Router) · TypeScript · React Three Fiber + drei · Rapier (fisika) · Zustand · Tailwind CSS · Supabase Free (Postgres + RLS, RPC, Auth guru, Realtime) · Vercel Hobby · GitHub Actions.
 
-Model 3D, ornamen batik, dan bunyi gamelan **dibuat langsung di kode** (geometri prosedural, SVG, Web Audio API), jadi tidak ada aset pihak ketiga. Produk tidak memakai layanan AI atau API berbayar apa pun.
+Lintasan & gapura 3D, ornamen batik, dan bunyi gamelan **dibuat langsung di kode** (geometri prosedural, SVG, Web Audio API). Satu-satunya aset pihak ketiga adalah karakter 3D di bawah. Produk tidak memakai layanan AI atau API berbayar apa pun.
+
+### Kredit Aset
+| Aset | Pembuat | Lisensi |
+|---|---|---|
+| KayKit — Adventurers Character Pack 1.0 (karakter 3D ber-rig + animasi) | Kay Lousberg (kaylousberg.com) | CC0 1.0 |
+
+Dioptimasi oleh tim (`tools/optimize-characters.mjs`): senjata/topi dibuang, 11 dari 76 animasi dipakai, animasi dipisah ke satu file bersama, dan semuanya dikompres meshopt (±18 MB → ±900 KB). Detail: [`public/models/characters/CREDITS.md`](public/models/characters/CREDITS.md).
 
 ## Dokumentasi Desain
 

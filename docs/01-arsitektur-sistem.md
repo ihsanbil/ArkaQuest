@@ -22,7 +22,7 @@
 │        src/lib/backend/* (Local | Supabase)  ·  src/lib/multiplayer.ts        │
 └───────────────────────────────┼───────────────────────────────────────────────┘
                                 │  HTTPS: RPC + polling 3 dtk
-                                │  WebSocket: relay "arwah cahaya" (opsional)
+                                │  WebSocket: relay posisi pemain lain (opsional)
 ┌───────────────────────────────┼──────────────── Supabase Free ────────────────┐
 │  Auth      → HANYA guru (email + password). Pemain: player token dari RPC.    │
 │  Postgres + RLS → quiz_sets, questions, rooms, room_players, player_gates,    │
@@ -43,7 +43,7 @@
    - *Data efemeral* (posisi pemain lain) → Realtime **Broadcast** lewat relay host, frekuensi rendah, tidak pernah disimpan ke DB, dan murni kosmetik.
    - Detail anggaran pesan untuk paket gratis: `03-skema-database.md` §1 dan §6.
 3. **Single-player dulu, multiplayer sebagai lapisan.** Semua gameplay berjalan melalui interface `GameBackend` (lihat §4). MVP memakai `LocalBackend` (soal JSON lokal); multiplayer cukup menukar ke `SupabaseBackend` tanpa menyentuh komponen 3D.
-4. **100 % gratis, tanpa fitur AI.** Semua keputusan harus muat di paket gratis Vercel + Supabase (lihat `00-kesesuaian-padeco.md`). Model 3D dan audio dibuat prosedural di kode, tanpa aset eksternal.
+4. **100 % gratis, tanpa fitur AI.** Semua keputusan harus muat di paket gratis Vercel + Supabase (lihat `00-kesesuaian-padeco.md`). Lintasan, gapura, dan audio dibuat prosedural di kode; karakter memakai model ber-rig CC0 (KayKit) yang dioptimasi.
 5. **Komponen 3D tidak re-render karena input atau jaringan.** Input joystick & posisi remote ditulis ke *ref*/store transien dan dibaca di `useFrame`, bukan lewat state React.
 
 ## 2. Tech Stack & Alasannya
@@ -51,7 +51,7 @@
 | Lapisan | Pilihan | Catatan |
 |---|---|---|
 | Framework | Next.js (App Router) + TypeScript | Halaman 3D di-*client-render* (`dynamic(..., { ssr: false })`); halaman join/host tetap ringan. |
-| 3D | `@react-three/fiber`, `@react-three/drei` | drei: `KeyboardControls`, `Instances`, `PerformanceMonitor`, `AdaptiveDpr`, `Text`. Geometri prosedural (primitif + `ExtrudeGeometry`), tanpa file `.glb`. |
+| 3D | `@react-three/fiber`, `@react-three/drei` | drei: `useGLTF` (+meshopt), `useAnimations`, `KeyboardControls`, `Instances`, `PerformanceMonitor`, `AdaptiveDpr`, `Text`. Karakter: `.glb` ber-rig + `AnimationMixer`; lintasan: geometri prosedural. |
 | Fisika | `@react-three/rapier` | WASM, cepat. Pemain lokal = `KinematicCharacterController`; pemain remote **bukan** rigid body. |
 | State | Zustand | Satu store, *slice* per domain; selector + `subscribe` transien untuk data per-frame. |
 | Styling | Tailwind CSS | Token warna Batik Sogan & Arka Gold di `tailwind.config` (§5). |
@@ -65,7 +65,9 @@
 project-arsa/
 ├─ .github/workflows/keepalive.yml   # ping Supabase harian (cegah jeda proyek gratis)
 ├─ public/
+│  ├─ models/characters/            # 5 karakter KayKit (±110 KB) + animations.glb (±340 KB), CC0
 │  └─ quizzes/demo-pahlawan.json     # kuis bawaan Mode Latihan (tanpa server)
+├─ tools/optimize-characters.mjs     # skrip optimasi aset karakter (gltf-transform)
 ├─ src/
 │  ├─ app/
 │  │  ├─ layout.tsx
@@ -76,7 +78,8 @@ project-arsa/
 │  │  ├─ canvas/
 │  │  │  ├─ GameScene.tsx            # Canvas, Physics, lighting golden hour, fog
 │  │  │  ├─ Player.tsx               # Character controller lokal + kamera follow
-│  │  │  ├─ GhostLights.tsx          # "Arwah cahaya" pemain lain (instanced, interpolasi)
+│  │  │  ├─ Character.tsx            # Model KayKit + AnimationMixer (idle/lari/lompat/terpental/sorak)
+│  │  │  ├─ RemotePlayers.tsx        # Karakter pemain lain (tanpa fisika, interpolasi sepanjang lintasan)
 │  │  │  ├─ QuizGate.tsx             # Gapura + sensor trigger + animasi buka
 │  │  │  ├─ LevelTrack.tsx           # Lintasan dari definisi level TS (instanced)
 │  │  │  ├─ Checkpoint.tsx / KillZone.tsx
@@ -89,7 +92,7 @@ project-arsa/
 │  ├─ store/
 │  │  └─ useGameStore.ts
 │  ├─ lib/
-│  │  ├─ multiplayer.ts              # Relay arwah cahaya (host ↔ pemain), throttle
+│  │  ├─ multiplayer.ts              # Relay posisi pemain lain (host ↔ pemain), throttle
 │  │  ├─ backend/                    # GameBackend: LocalBackend, SupabaseBackend
 │  │  ├─ supabase/client.ts
 │  │  ├─ audio.ts                    # Sintesis bunyi gamelan (Web Audio)

@@ -13,7 +13,7 @@ Angka dari dokumentasi resmi Supabase:
 **Konsekuensi desain:**
 - Pemain **tidak memakai Supabase Auth**. `join_room` (dipanggil dengan publishable key) memberi *player token* acak 64 karakter heksadesimal. Token disimpan di `localStorage` perangkat; DB hanya menyimpan **hash SHA-256**-nya.
 - Skor, status room, dan leaderboard diambil lewat **polling HTTP** `get_room_state` setiap ±3 detik. Polling ini tidak memakai kuota Realtime.
-- Realtime hanya dipakai untuk efek kosmetik "arwah cahaya" pemain lain, lewat **relay host** dengan anggaran pesan terukur (§6).
+- Realtime hanya dipakai untuk posisi kosmetik karakter pemain lain, lewat **relay host** dengan anggaran pesan terukur (§6).
 
 ## 2. ERD
 
@@ -98,7 +98,7 @@ Catatan desain:
 | Status, skor, leaderboard, lobi | Polling `get_room_state` tiap 3 dtk (dihentikan saat tab tersembunyi) | ±10 req/dtk HTTP, **0 pesan Realtime** |
 | Jawab soal | RPC `open_gate` / `submit_answer` | per kejadian |
 | Layar guru (monitor) | Query `room_players` tiap 2 dtk | 0,5 req/dtk |
-| **Arwah cahaya** (posisi pemain lain, opsional) | Pemain → kanal `room:{id}:up` (hanya host yang subscribe), host → kanal `room:{id}:down` berisi snapshot gabungan | lihat rumus di bawah |
+| **Posisi pemain lain** (kosmetik, opsional) | Pemain → kanal `room:{id}:up` (hanya host yang subscribe), host → kanal `room:{id}:down` berisi snapshot gabungan | lihat rumus di bawah |
 
 **Rumus relay host** (periode kirim *T* detik, *N* pemain):
 
@@ -110,7 +110,7 @@ N = 30, T = 2 dtk → ±46 pesan/dtk   (< 100, aman)
 N = 40, T = 2 dtk → ±61 pesan/dtk
 ```
 
-Klien menyetel `T = max(2, ceil((3N + 1) / 60))` detik agar tetap di bawah ±60 pesan/detik (menyisakan ruang). Karena data datang tiap 2 detik, pemain lain ditampilkan sebagai **bola cahaya semi-transparan** yang meluncur halus di sepanjang lintasan (interpolasi + ekstrapolasi mengikuti jalur level), bukan avatar yang harus presisi. Visual ini sesuai dengan filosofi "cahaya Arka" dan toleran terhadap lag. Jika layar guru tertutup, relay berhenti dan permainan tetap berjalan normal.
+Klien menyetel `T = max(2, ceil((3N + 1) / 60))` detik agar tetap di bawah ±60 pesan/detik (menyisakan ruang). Karena data datang tiap 2 detik, karakter pemain lain digerakkan **menyusuri jalur lintasan** di antara dua snapshot (interpolasi + ekstrapolasi sepanjang jalur) dengan animasi lari, sehingga tampak mulus walau datanya jarang. Jika layar guru tertutup, relay berhenti dan permainan tetap berjalan normal.
 
 Format snapshot turun (array, hemat byte): `[[idx, x*10, z*10, gate], ...]`.
 

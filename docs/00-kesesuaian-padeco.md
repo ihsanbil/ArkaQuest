@@ -49,7 +49,8 @@ Produk **tidak memiliki fitur AI** dan tidak memanggil API berbayar apa pun. AI 
 | Login pemain | — (tanpa Supabase Auth) | — | Login anonim Supabase dibatasi **30/jam per IP** (satu kelas = satu IP) | Token pemain acak dari `join_room`. |
 | Login guru | Supabase Auth email + password | Free | Email bawaan sangat terbatas | Matikan *Confirm email*, jadi tidak ada email yang dikirim. |
 | Proyek tidak dijeda | GitHub Actions | Gratis untuk repo publik | Supabase Free dijeda setelah ±7 hari aktivitas rendah | Workflow terjadwal memanggil RPC `ping()` tiap hari. |
-| Model 3D | — | — | — | **Dibangun prosedural dari primitif di kode** (box, silinder, extrude). Tanpa unduhan, 100 % orisinal, tanpa risiko lisensi. |
+| Karakter 3D | KayKit Adventurers (Kay Lousberg) | **CC0** (domain publik) | — | Ber-rig 41 tulang + animasi lari/lompat/terpental/sorak. Dioptimasi dari ±18 MB ke ±900 KB. Kredit dicantumkan di README. |
+| Lintasan & gapura 3D | — | — | — | Dibangun prosedural di kode (box, silinder, extrude), 100 % orisinal. |
 | Audio | Web Audio API | Bawaan browser | — | Bunyi gamelan disintesis di kode (oscillator + envelope), tanpa file audio. |
 | Font | Google Fonts via `next/font` | Gratis (SIL OFL) | — | Self-hosted otomatis saat build. |
 | Ornamen batik | SVG buatan sendiri | — | — | Pola Kawung/Parang digambar sebagai SVG di kode. |
@@ -74,5 +75,5 @@ Produk **tidak memiliki fitur AI** dan tidak memanggil API berbayar apa pun. AI 
 
 - Semua kode ditulis baru selama 17–23 Des 2026. Tidak memakai kode/modul dari proyek lama.
 - Boilerplate umum (`create-next-app`) dan library open-source (React Three Fiber, Rapier, dll.) diperbolehkan.
-- Tidak ada aset pihak ketiga yang perlu dilisensikan, karena semua visual & audio dibuat di kode.
+- Satu-satunya aset pihak ketiga adalah karakter KayKit berlisensi **CC0**. Ini diizinkan juknis (*aset pendukung bebas lisensi*), dan sumbernya dicantumkan di README serta `public/models/characters/CREDITS.md`. Lintasan, gapura, ornamen, dan audio dibuat di kode.
 - Tidak meminta bantuan pihak di luar anggota tim.

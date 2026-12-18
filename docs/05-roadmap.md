@@ -39,9 +39,9 @@ Prioritas: **P0** wajib untuk dikumpulkan · **P1** sangat menambah nilai · **P
 ## Hari 5 — Senin 22 Des: Produktivitas & Polish
 
 - [ ] **P0** Laporan per soal (`room_report`): akurasi percobaan pertama, sebaran pilihan, waktu rata-rata; **P1** ekspor CSV.
-- [ ] **P1** Arwah cahaya (relay host, `GhostLights`).
+- [ ] **P1** Karakter pemain lain via relay host (`RemotePlayers`).
 - [ ] **P1** Audio gamelan sintesis (bonang benar, gong countdown/finis).
-- [ ] **P1** Avatar prosedural (warna kain + penutup kepala), partikel cahaya saat benar.
+- [ ] **P1** Pilihan 5 karakter × warna kain Sogan, partikel cahaya saat benar.
 - [ ] **P0** Uji performa di HP kelas bawah (target ≥ 30 FPS), perbaiki yang paling berat.
 - [ ] **P0** GitHub Actions keepalive aktif (secret `SUPABASE_URL` & `SUPABASE_ANON_KEY`).
 
@@ -60,7 +60,7 @@ Prioritas: **P0** wajib untuk dikumpulkan · **P1** sangat menambah nilai · **P
 2. 0:30–1:15 — Guru: login, buat/impor kuis, buat room (fokus produktivitas).
 3. 1:15–2:45 — Siswa join dengan PIN di HP & laptop; gameplay: lompat, gerbang soal, benar (gerbang terbuka) / salah (terpental + cooldown).
 4. 2:45–3:30 — Podium, lalu laporan per soal untuk guru.
-5. 3:30–4:00 — Arsitektur singkat: skor divalidasi server, 100 % gratis, tanpa aset eksternal.
+5. 3:30–4:00 — Arsitektur singkat: skor divalidasi server, 100 % gratis, karakter CC0 yang dioptimasi ±18 MB → ±900 KB.
 
 ## Setelah Pengumpulan (24–30 Des)
 

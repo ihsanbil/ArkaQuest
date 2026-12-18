@@ -9,7 +9,7 @@
 | Segitiga terlihat | ≤ 80 rb | ≤ 300 rb |
 | Memori tekstur GPU | ≤ 64 MB | ≤ 192 MB |
 | JS awal (halaman `/`) | ≤ 120 KB gzip | — |
-| Unduhan sebelum bisa main (`/play`) | ≤ 2 MB (JS + WASM Rapier; tanpa file model/tekstur/audio) | sama |
+| Unduhan sebelum bisa main (`/play`) | ≤ 2,5 MB (JS + WASM Rapier + karakter ±450 KB; tanpa tekstur/audio) | sama |
 | Waktu ke lobi interaktif (4G) | ≤ 5 detik | — |
 
 Anggaran ini dicek di setiap PR yang menambah aset (lihat §8).
@@ -17,9 +17,10 @@ Anggaran ini dicek di setiap PR yang menambah aset (lihat §8).
 ## 2. Pemuatan & Ukuran Bundle
 
 - **Halaman join (`/`) tanpa three.js sama sekali.** Hanya React + Tailwind; Canvas dimuat lewat `dynamic(() => import('@/components/canvas/GameScene'), { ssr: false })` di `/play`. Prefetch chunk 3D dimulai di latar belakang begitu PIN valid (pemain masih mengetik nama → waktu tunggu tersembunyi).
-- **Tanpa file aset sama sekali.** Lintasan, gapura, dan avatar dibangun dari geometri prosedural (primitif + `ExtrudeGeometry`), sehingga tidak ada unduhan `.glb`/tekstur. Ini sekaligus memenuhi aturan orisinalitas dan kebijakan 100 % gratis.
+- **Karakter KayKit dirampingkan** (`tools/optimize-characters.mjs`): senjata/topi dibuang, 11 dari 76 animasi dipertahankan, animasi dipisah ke **satu `animations.glb` bersama** (rig kelima karakter identik), dan dikompres **meshopt**. Hasilnya ±3,6 MB → ±110 KB per karakter + 340 KB animasi.
+- Lintasan dan gapura dibangun dari geometri prosedural (primitif + `ExtrudeGeometry`), tanpa file model.
 - Warna material memakai **vertex color / warna solid** dari palet (kayu jati, terakota, batu candi, emas). Material yang sama dipakai bersama oleh semua modul → draw call turun. Kesan "tekstur" serat kayu/batik dibuat dengan shader noise sederhana di tier high saja.
-- Avatar: susunan primitif (badan, kepala, kain, penutup kepala) ≤ 1 rb segitiga; animasi lari/lompat prosedural (ayunan sinus anggota tubuh), tanpa skinning/tulang.
+- Karakter: ±6,5 rb segitiga, 41 tulang, 1 tekstur palet (16 KB). Model dimuat sekali lalu di-*clone* (`SkeletonUtils.clone`) per pemain; klip animasi dipakai bersama.
 - Geometri dibuat **sekali** dan di-cache (`useMemo` di level modul), tidak pernah per frame.
 - Rapier WASM dimuat paralel dengan chunk JS. Audio disintesis (0 KB) setelah interaksi pertama.
 
@@ -44,7 +45,7 @@ Anggaran ini dicek di setiap PR yang menambah aset (lihat §8).
 - **Lighting murah, tampak hangat:** `hemisphereLight` + 1 `directionalLight`. Tanpa point light dinamis. Bayangan real-time hanya di tier *high*; tier lain memakai **blob shadow** (decal lingkaran transparan di bawah karakter) + ambient occlusion yang **di-bake** ke vertex color/lightmap modul.
 - **Material:** `MeshLambertMaterial` / `MeshToonMaterial` untuk lingkungan di tier low (jauh lebih murah dari `MeshStandardMaterial`); emas memakai *emissive* + sedikit specular palsu, bukan environment map/reflection.
 - **Fog = culling gratis:** fog krem `#F3E5AB` menutup jarak > 90 m; `camera.far = 120`; modul di luar jangkauan tidak dirender (frustum culling bawaan + chunk level di-*mount* hanya bila dalam ±2 segmen dari pemain).
-- **Instancing:** platform, batu pijakan, lis emas, ornamen berulang → `<Instances>`/`InstancedMesh`. Pemain lain ("arwah cahaya"): **satu `InstancedMesh`** bola emissive untuk semua pemain (1 draw call), label nama hanya untuk 5 terdekat.
+- **Instancing:** platform, batu pijakan, lis emas, ornamen berulang → `<Instances>`/`InstancedMesh`. Pemain lain: karakter di-*clone* dengan LOD: < 25 m beranimasi penuh; 25–50 m animasi setengah frekuensi; > 50 m disembunyikan (tertutup fog). Label nama hanya untuk 5 terdekat.
 - **Post-processing:** nonaktif di low/mid. Bloom emas di tier high saja (resolusi setengah). Efek "cahaya" gapura di tier low dicapai dengan *additive sprite/billboard*, bukan bloom.
 - **Langit:** satu mesh bola dengan shader gradien (tanpa HDRI).
 - **Partikel** (konfeti daun emas, cahaya jawaban benar): satu `Points`/instanced quad, pool tetap ≤ 200 partikel, dimatikan pada mode "kurangi gerakan".
@@ -80,7 +81,7 @@ Anggaran ini dicek di setiap PR yang menambah aset (lihat §8).
 
 Dibatasi oleh kuota **Supabase Free: 100 pesan Realtime/detik (kirim + terima)**. Rincian di `03-skema-database.md` §6.
 - Skor/leaderboard/status: **polling HTTP `get_room_state` tiap 3 detik**, dihentikan saat tab tersembunyi (`visibilitychange`), yang sekaligus menghentikan render loop.
-- Arwah cahaya: posisi dikirim tiap *T* ≥ 2 detik ke relay host, dikuantisasi (×10 → integer), dalam bentuk array pendek.
+- Posisi pemain lain: dikirim tiap *T* ≥ 2 detik ke relay host, dikuantisasi (×10 → integer), dalam bentuk array pendek.
 - Interpolasi menyusuri jalur level (bukan garis lurus), sehingga gerak tetap halus walau data jarang.
 - Gagal jaringan tidak menghentikan permainan: gerak tetap lokal; panggilan RPC diulang dengan *exponential backoff*; token di `localStorage` memungkinkan rejoin setelah refresh.
 
@@ -93,9 +94,9 @@ Dibatasi oleh kuota **Supabase Free: 100 pesan Realtime/detik (kirim + terima)**
 
 ## 9. Ringkasan Prioritas (dampak terbesar dulu)
 
-1. Pemain lain = arwah cahaya instanced, tanpa fisika.
+1. Pemain lain tanpa fisika + LOD animasi.
 2. Tanpa shadow map real-time di mobile (blob shadow + AO baked).
-3. Instancing + geometri prosedural tanpa file aset.
+3. Instancing lintasan + karakter dirampingkan (meshopt, animasi bersama).
 4. Fog + jarak kamera pendek + chunking level.
 5. Tidak ada re-render React per frame.
 6. DPR adaptif + `PerformanceMonitor`.
