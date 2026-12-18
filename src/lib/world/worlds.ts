@@ -9,7 +9,7 @@ export type Box = { pos: Vec3; size: Vec3; material: Material };
 export type Interactable = { id: string; pos: Vec3; radius: number; label: string };
 export type Portal = { id: string; pos: Vec3; worldId: WorldId | null; nama: string };
 
-export type WorldId = "alun-alun" | "lembah-pahlawan";
+export type WorldId = "alun-alun" | "lembah-pahlawan" | "kota-kurir" | "sungai-arung" | "menara-merdeka" | "benteng-pesisir";
 
 export type World = {
   id: WorldId;
@@ -47,11 +47,13 @@ export const ALUN_ALUN: World = {
   ],
   coins: [],
   interactables: [{ id: "kiArka", pos: [3, 0, 0], radius: 2.8, label: "Bicara dengan Ki Arka" }],
+  // Lima portal mode permainan membentuk busur di utara alun-alun.
   portals: [
-    { id: "p-lembah", pos: [-4, 0, -14], worldId: "lembah-pahlawan", nama: "Lembah Pahlawan" },
-    { id: "p-hutan", pos: [4, 0, -14], worldId: null, nama: "Hutan Misteri" },
-    { id: "p-galaksi", pos: [-12, 0, -9], worldId: null, nama: "Galaksi Sains" },
-    { id: "p-kerajaan", pos: [12, 0, -9], worldId: null, nama: "Kerajaan Tantangan" },
+    { id: "p-lembah", pos: [-12, 0, -8], worldId: "lembah-pahlawan", nama: "Lembah Pahlawan" },
+    { id: "p-kurir", pos: [-6.5, 0, -13.5], worldId: "kota-kurir", nama: "Lari Kurir" },
+    { id: "p-menara", pos: [0, 0, -15.5], worldId: "menara-merdeka", nama: "Menara Merdeka" },
+    { id: "p-sungai", pos: [6.5, 0, -13.5], worldId: "sungai-arung", nama: "Arung Sungai" },
+    { id: "p-benteng", pos: [12, 0, -8], worldId: "benteng-pesisir", nama: "Benteng Pesisir" },
   ],
   checkpoints: { start: [0, 0, 8] },
 };
@@ -135,4 +137,23 @@ export const LEMBAH: World = {
   },
 };
 
-export const WORLDS: Record<WorldId, World> = { "alun-alun": ALUN_ALUN, "lembah-pahlawan": LEMBAH };
+/**
+ * Dunia mode arcade (kurir, sungai, menara, benteng) tidak memakai fisika
+ * Rapier maupun data kotak: adegannya dibangun komponen di components/modes/.
+ * Entri di sini hanya agar store bisa memperlakukan semua dunia dengan seragam.
+ */
+const arena = (id: WorldId, nama: string): World => ({
+  id, nama, spawn: [0, 0, 0], killY: -100, boxes: [], trees: [], coins: [], interactables: [], portals: [], checkpoints: { start: [0, 0, 0] },
+});
+
+export const WORLDS: Record<WorldId, World> = {
+  "alun-alun": ALUN_ALUN,
+  "lembah-pahlawan": LEMBAH,
+  "kota-kurir": arena("kota-kurir", "Kota 1945"),
+  "sungai-arung": arena("sungai-arung", "Sungai Logistik"),
+  "menara-merdeka": arena("menara-merdeka", "Menara Merdeka"),
+  "benteng-pesisir": arena("benteng-pesisir", "Benteng Pesisir"),
+};
+
+/** Dunia yang dimainkan dengan komponen mode arcade (bukan Player + Rapier). */
+export const isArena = (w: WorldId) => w !== "alun-alun" && w !== "lembah-pahlawan";

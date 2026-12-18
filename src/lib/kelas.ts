@@ -12,7 +12,7 @@ export type PemainPeringkat = { id: string; nickname: string; score: number; sol
 
 export type StatusRoom = {
   server_now: string;
-  room: { id: string; pin: string; title: string; status: "lobby" | "playing" | "finished"; question_count: number; started_at: string | null; ends_at: string | null };
+  room: { id: string; pin: string; title: string; status: "lobby" | "playing" | "finished"; question_count: number; game_mode?: string; started_at: string | null; ends_at: string | null };
   me: { player_id: string; nickname: string; score: number; solved: number; finished_at: string | null; finish_rank: number | null };
   players: PemainPeringkat[];
 };

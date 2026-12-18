@@ -110,3 +110,19 @@ body {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Huruf pilihan A/B/C di dunia 3D mode arcade */
+.papan-huruf {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 18px;
+  border: 4px solid #fff8e7;
+  color: #fff;
+  font: 800 38px/1 var(--font-judul), serif;
+  text-shadow: 0 2px 0 rgb(0 0 0 / 0.25);
+  box-shadow: 0 6px 0 rgb(0 0 0 / 0.25);
+  user-select: none;
+  transition: opacity 0.3s, background 0.3s;
+}

@@ -11,11 +11,12 @@ import { suara } from "@/lib/audio";
 import type { CharacterId } from "@/lib/characters";
 import type { SesiKelas, StatusRoom } from "@/lib/kelas";
 import { type Laporan, daftarLaporan, namaPemain } from "@/lib/laporan";
+import { type GameMode, infoMode, modeDariDunia } from "@/lib/mode";
 import { IDX, paketAktif } from "@/lib/paket";
-import { type HasilFinis, type Penilai, PenilaiKelas, PenilaiLatihan, type SoalTampil } from "@/lib/penilai";
+import { type HasilFinis, type HasilJawab, type Penilai, PenilaiKelas, PenilaiLatihan, type SoalTampil } from "@/lib/penilai";
 import { type AchievementId, type Profile, loadProfile, saveProfile, xpForAnswer } from "@/lib/progress";
 import { pesanGalat } from "@/lib/supabase";
-import { BRIDGE, WORLDS, type Vec3, type WorldId } from "@/lib/world/worlds";
+import { BRIDGE, WORLDS, isArena, type Vec3, type WorldId } from "@/lib/world/worlds";
 
 export type Phase = "loading" | "ready" | "playing" | "paused" | "complete";
 export type Quality = "low" | "mid" | "high";
@@ -37,6 +38,8 @@ export type KelasInfo = {
   pin: string;
   judul: string;
   status: "lobby" | "playing" | "finished";
+  /** Mode permainan pilihan guru. */
+  gameMode: GameMode;
   /** Waktu mulai & selesai dalam jam LOKAL (sudah dikoreksi selisih jam server). */
   mulai: number | null;
   selesai: number | null;
@@ -52,9 +55,9 @@ const DIALOG: Record<string, Dialog> = {
     index: 0,
     lines: [
       "Selamat datang di Arka World. Aku Ki Arka, penjaga alun-alun ini.",
-      "Setiap portal membawamu ke wilayah pengetahuan yang berbeda. Saat ini baru Lembah Pahlawan yang terbuka.",
+      "Setiap portal adalah cara bermain yang berbeda, tetapi soalnya sama: menjelajah lembah, berlari, mendayung, memanjat, atau menjaga benteng.",
       "Bergerak dengan W A S D, lompat dengan Spasi, tekan E untuk berbicara. Tahan dan seret mouse untuk memutar kamera.",
-      "Masuklah ke portal Lembah Pahlawan di sebelah utara. Aku menunggu kabar baik darimu.",
+      "Pilih salah satu portal di sebelah utara. Aku menunggu kabar baik darimu.",
     ],
   },
   kiArkaKelas: {
@@ -63,7 +66,7 @@ const DIALOG: Record<string, Dialog> = {
     lines: [
       "Selamat datang di kelas hari ini. Teman-temanmu sedang berkumpul di alun-alun.",
       "Pakai waktu menunggu untuk berlatih: W A S D untuk berjalan, Spasi untuk melompat, E untuk berbicara.",
-      "Begitu gurumu menekan Mulai, kalian semua langsung dibawa ke Lembah Pahlawan. Jawaban benar menambah poinmu di papan guru.",
+      "Begitu gurumu menekan Mulai, kalian semua langsung dibawa ke arena pilihan gurumu. Jawaban benar menambah poinmu di papan guru.",
     ],
   },
   nyiSekar: {
@@ -111,6 +114,8 @@ type GameState = {
   kunci: Record<number, number>;
   /** Percobaan per indeks soal (bertambah saat salah; dicatat saat benar). */
   attempts: number[];
+  /** Pilihan yang sudah dijawab salah per indeks soal (dicoret di HUD & dunia). */
+  salahDi: Record<number, number[]>;
   /** Menunggu jawaban server: cegah pijakan/jalur terpicu dua kali. */
   busy: boolean;
 
@@ -161,6 +166,10 @@ type GameState = {
   continueQuiz(): void;
   stepPath(index: number): void;
   stepBridge(row: number, col: number): void;
+  /** Mode arcade: jawab soal yang sedang dikerjakan (indeks = solved). */
+  jawabMode(choice: number): Promise<HasilJawab | null>;
+  /** Mode arcade: semua soal selesai dan garis finis tercapai. */
+  selesaiMode(): void;
   collectCoin(id: string): void;
   reachCheckpoint(name: string): void;
   fellOff(): void;
@@ -196,6 +205,7 @@ const freshQuest = (jumlah: number) => {
     soal: Array.from({ length: jumlah }, () => null) as (SoalTampil | null)[],
     solved: 0,
     kunci: {} as Record<number, number>,
+    salahDi: {} as Record<number, number[]>,
     attempts: Array.from({ length: jumlah }, () => 0),
     busy: false,
     talkedSekar: false,
@@ -269,7 +279,7 @@ export const useGameStore = create<GameState>((set, get) => {
         ambilSoal(solved);
         ambilSoal(solved + 1);
       } else {
-        set({ busy: false, attempts, kunci });
+        set({ busy: false, attempts, kunci, salahDi: { ...s.salahDi, [idx]: [...(s.salahDi[idx] ?? []), choice] } });
         suara.salah();
       }
       return h;
@@ -294,8 +304,9 @@ export const useGameStore = create<GameState>((set, get) => {
     const earned: AchievementId[] = [];
     if (!waktuHabis) {
       if (s.run.answered > 0 && s.run.firstTry === s.run.answered) earned.push("tanpaRagu");
-      if (s.run.coins.length === WORLDS["lembah-pahlawan"].coins.length) earned.push("pemburuKoin");
-      earned.push("penaklukPenjaga");
+      const koin = WORLDS[s.world].coins.length;
+      if (koin > 0 && s.run.coins.length === koin) earned.push("pemburuKoin");
+      if (s.world === "lembah-pahlawan") earned.push("penaklukPenjaga");
     }
     const fresh = earned.filter((a) => !s.profile.achievements.includes(a));
     const profile: Profile = {
@@ -381,10 +392,11 @@ export const useGameStore = create<GameState>((set, get) => {
     enterWorld(world) {
       suara.gapura();
       set({ world, phase: "playing", checkpoint: WORLDS[world].spawn, run: freshRun(), ...freshQuest(get().jumlahSoal) });
-      if (world !== "lembah-pahlawan") return;
+      if (world === "alun-alun") return;
       // Mode kelas setelah refresh: lanjutkan dari progres yang tercatat di server.
       const n = get().mode === "kelas" ? Math.min(solvedServer, get().jumlahSoal) : 0;
-      if (n > 0) {
+      if (n > 0 && world !== "lembah-pahlawan") set((st) => ({ ...progres(n, st.jumlahSoal), solved: n }));
+      else if (n > 0) {
         const p = progres(n, get().jumlahSoal);
         const cp = n >= IDX.penjaga ? "pelataran" : n >= IDX.gerbangKejujuran ? "seberang" : n >= IDX.jembatan[0] ? "jembatan" : "simpang";
         set((st) => ({ ...p, solved: n, talkedSekar: true, guardian: { ...st.guardian, hp: p.guardianHp }, checkpoint: WORLDS[world].checkpoints[cp] }));
@@ -395,8 +407,12 @@ export const useGameStore = create<GameState>((set, get) => {
 
     masukPortal(world) {
       const s = get();
-      if (s.mode === "kelas" && world === "lembah-pahlawan") {
+      // Arena mode arcade belum dibangun: beri tahu, jangan masuk ke dunia kosong.
+      if (isArena(world)) return get().showToast(`${WORLDS[world].nama} segera dibuka.`);
+      if (s.mode === "kelas" && world !== "alun-alun") {
         const k = s.kelas;
+        const dunia = k ? infoMode(k.gameMode).dunia : null;
+        if (k && world !== dunia) return get().showToast(`Gurumu memilih ${infoMode(k.gameMode).nama}.`);
         if (!k || k.status === "lobby" || (k.mulai !== null && Date.now() < k.mulai)) return get().showToast("Tunggu gurumu menekan Mulai. Kalian akan berangkat bersama.");
         if (k.status === "finished") return get().showToast("Kelas sudah berakhir.");
       }
@@ -414,6 +430,7 @@ export const useGameStore = create<GameState>((set, get) => {
         pin: st.room.pin,
         judul: st.room.title,
         status: st.room.status,
+        gameMode: (st.room.game_mode ?? "petualangan") as GameMode,
         mulai: keLokal(st.room.started_at),
         selesai: keLokal(st.room.ends_at),
         score: st.me.score,
@@ -436,7 +453,7 @@ export const useGameStore = create<GameState>((set, get) => {
         const sisa = kelas.mulai - Date.now();
         setTimeout(() => {
           const s3 = get();
-          if (s3.world === "alun-alun" && s3.phase === "playing" && s3.mode === "kelas") s3.enterWorld("lembah-pahlawan");
+          if (s3.world === "alun-alun" && s3.phase === "playing" && s3.mode === "kelas") s3.enterWorld(infoMode(s3.kelas?.gameMode).dunia);
         }, Math.max(0, sisa));
       }
       // Sudah finis tetapi halaman dimuat ulang: langsung tampilkan hasil.
@@ -573,6 +590,19 @@ export const useGameStore = create<GameState>((set, get) => {
         showFact(h.fakta);
         if (row + 1 >= BRIDGE.rows.length) get().reachCheckpoint("seberang");
       } else set((st) => ({ bridgeFallen: [...st.bridgeFallen, `${row}-${col}`] }));
+    },
+
+    async jawabMode(choice) {
+      const s = get();
+      if (s.busy || s.solved >= s.jumlahSoal || !s.soal[s.solved]) return null;
+      return nilai(s.solved, choice);
+    },
+
+    selesaiMode() {
+      const s = get();
+      if (s.phase !== "playing" || s.solved < s.jumlahSoal || !modeDariDunia(s.world)) return;
+      set((st) => ({ fx: { ...st.fx, cheer: st.fx.cheer + 1 } }));
+      void completeWorld();
     },
 
     collectCoin(id) {

@@ -71,6 +71,8 @@ Semua fungsi: `security definer`, `set search_path = ''`, `grant execute` ekspli
 | `reach_finish` | `p_token` | `{rank, bonus, score}`; idempoten |
 | `ping` | — | untuk keepalive GitHub Actions |
 
+**Migrasi 0002 (`0002_game_mode.sql`):** kolom `rooms.game_mode` (`petualangan` bawaan) dan RPC guru `set_room_mode(p_room_id, p_game_mode)` selama lobi; `get_room_state` ikut mengirim `room.game_mode`. Aturan soal dan poin tidak berubah. Fitur mode di klien masih dalam pengerjaan.
+
 Kode error: `ROOM_NOT_FOUND`, `ROOM_LOCKED`, `ROOM_FULL`, `ROOM_NOT_PLAYING`, `ROOM_NOT_STARTABLE`, `NICKNAME_INVALID`, `NICKNAME_TAKEN`, `INVALID_TOKEN`, `PLAYER_KICKED`, `PLAYER_NOT_FOUND`, `QUESTION_OUT_OF_ORDER`, `QUESTION_NOT_OPEN`, `CHOICE_INVALID`, `COOLDOWN`, `QUESTIONS_INCOMPLETE`, `QUIZ_NOT_FOUND`, `QUIZ_SIZE`, `HOST_AUTH_REQUIRED`.
 
 Room yang `ends_at`-nya lewat ditutup otomatis (`close_if_expired`) saat RPC berikutnya dipanggil, jadi tidak perlu cron.
