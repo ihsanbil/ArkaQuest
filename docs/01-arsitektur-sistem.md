@@ -19,18 +19,19 @@
 │     └─────────┬─────────┴──────────────────────┬───────┘                      │
 │               │      Zustand: useGameStore     │  (state tunggal klien)       │
 │               └───────────────┬────────────────┘                              │
-│                    src/lib/multiplayer.ts  (adapter jaringan)                 │
+│        src/lib/backend/* (Local | Supabase)  ·  src/lib/multiplayer.ts        │
 └───────────────────────────────┼───────────────────────────────────────────────┘
-                                │  HTTPS (RPC)  +  WebSocket (Realtime)
-┌───────────────────────────────┼──────────────── Supabase ─────────────────────┐
-│  Auth  (host: email/OAuth · pemain: Anonymous Sign-in)                        │
-│  Postgres + RLS  →  quiz_sets, questions, rooms, room_players, player_gates,  │
-│                     answers                                                   │
-│  RPC (SECURITY DEFINER) → join_room, start_room, open_gate, submit_answer,    │
-│                           reach_finish, end_room   ← SATU-SATUNYA jalur skor  │
-│  Realtime  → Presence (lobi), Broadcast (posisi avatar), Postgres Changes     │
-│              (status room & leaderboard)                                      │
-│  Storage   → gambar soal, (opsional) aset avatar/level                        │
+                                │  HTTPS: RPC + polling 3 dtk
+                                │  WebSocket: relay "arwah cahaya" (opsional)
+┌───────────────────────────────┼──────────────── Supabase Free ────────────────┐
+│  Auth      → HANYA guru (email + password). Pemain: player token dari RPC.    │
+│  Postgres + RLS → quiz_sets, questions, rooms, room_players, player_gates,    │
+│                   answers                                                     │
+│  RPC (SECURITY DEFINER) → join_room, get_room_state, open_gate,               │
+│     submit_answer, reach_finish  ← SATU-SATUNYA jalur skor                    │
+│     create_room, start_room, end_room, kick_player, room_report (guru)        │
+│  Realtime  → Broadcast relay host (≤ ±60 pesan/dtk). Tanpa Presence &         │
+│              Postgres Changes (hemat kuota 100 pesan/dtk paket gratis)        │
 └───────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -39,30 +40,32 @@
 1. **Server berwenang atas skor, klien berwenang atas gerak.** Posisi karakter dihitung lokal (responsif, tanpa lag), tetapi *jawaban, poin, cooldown, dan finis* hanya bisa diubah lewat RPC Postgres. Kunci jawaban (`correct_index`) **tidak pernah** dikirim ke browser pemain.
 2. **Dua jenis data jaringan, dua jalur berbeda.**
    - *Data penting & persisten* (skor, status room, jawaban) → tabel Postgres + RPC.
-   - *Data efemeral berfrekuensi tinggi* (posisi/rotasi/animasi avatar) → Realtime **Broadcast**, tidak pernah disimpan ke DB.
+   - *Data efemeral* (posisi pemain lain) → Realtime **Broadcast** lewat relay host, frekuensi rendah, tidak pernah disimpan ke DB, dan murni kosmetik.
+   - Detail anggaran pesan untuk paket gratis: `03-skema-database.md` §1 dan §6.
 3. **Single-player dulu, multiplayer sebagai lapisan.** Semua gameplay berjalan melalui interface `GameBackend` (lihat §4). MVP memakai `LocalBackend` (soal JSON lokal); multiplayer cukup menukar ke `SupabaseBackend` tanpa menyentuh komponen 3D.
-4. **Komponen 3D tidak re-render karena input atau jaringan.** Input joystick & posisi remote ditulis ke *ref*/store transien dan dibaca di `useFrame`, bukan lewat state React.
+4. **100 % gratis, tanpa fitur AI.** Semua keputusan harus muat di paket gratis Vercel + Supabase (lihat `00-kesesuaian-padeco.md`). Model 3D dan audio dibuat prosedural di kode, tanpa aset eksternal.
+5. **Komponen 3D tidak re-render karena input atau jaringan.** Input joystick & posisi remote ditulis ke *ref*/store transien dan dibaca di `useFrame`, bukan lewat state React.
 
 ## 2. Tech Stack & Alasannya
 
 | Lapisan | Pilihan | Catatan |
 |---|---|---|
 | Framework | Next.js (App Router) + TypeScript | Halaman 3D di-*client-render* (`dynamic(..., { ssr: false })`); halaman join/host tetap ringan. |
-| 3D | `@react-three/fiber`, `@react-three/drei` | drei: `KeyboardControls`, `useGLTF`, `Instances`, `PerformanceMonitor`, `AdaptiveDpr`, `Html`, `Text`. |
+| 3D | `@react-three/fiber`, `@react-three/drei` | drei: `KeyboardControls`, `Instances`, `PerformanceMonitor`, `AdaptiveDpr`, `Text`. Geometri prosedural (primitif + `ExtrudeGeometry`), tanpa file `.glb`. |
 | Fisika | `@react-three/rapier` | WASM, cepat. Pemain lokal = `KinematicCharacterController`; pemain remote **bukan** rigid body. |
 | State | Zustand | Satu store, *slice* per domain; selector + `subscribe` transien untuk data per-frame. |
 | Styling | Tailwind CSS | Token warna Batik Sogan & Arka Gold di `tailwind.config` (§5). |
-| Backend | Supabase | Auth anonim, Postgres + RLS, RPC, Realtime, Storage. Tanpa server game terpisah di MVP–v1. |
-| Hosting | Vercel (frontend) + Supabase Cloud | Aset 3D statis lewat CDN dengan cache panjang. |
+| Backend | Supabase (Free) | Postgres + RLS, RPC, Auth (guru saja), Realtime Broadcast. Tanpa server game terpisah. |
+| Audio | Web Audio API | Bunyi gamelan disintesis (oscillator + envelope), tanpa file. |
+| Hosting | Vercel Hobby (gratis) | Keepalive Supabase lewat GitHub Actions terjadwal. |
 
 ## 3. Struktur Folder
 
 ```
 project-arsa/
+├─ .github/workflows/keepalive.yml   # ping Supabase harian (cegah jeda proyek gratis)
 ├─ public/
-│  ├─ models/            # .glb terkompresi (Draco/Meshopt), avatar & potongan level
-│  ├─ textures/          # .ktx2 (Basis), atlas, pola kawung/parang (SVG/PNG kecil)
-│  └─ levels/            # definisi level JSON (posisi platform, gate, checkpoint)
+│  └─ quizzes/demo-pahlawan.json     # kuis bawaan Mode Latihan (tanpa server)
 ├─ src/
 │  ├─ app/
 │  │  ├─ layout.tsx
@@ -73,9 +76,9 @@ project-arsa/
 │  │  ├─ canvas/
 │  │  │  ├─ GameScene.tsx            # Canvas, Physics, lighting golden hour, fog
 │  │  │  ├─ Player.tsx               # Character controller lokal + kamera follow
-│  │  │  ├─ RemotePlayers.tsx        # Avatar pemain lain (interpolasi, instanced)
+│  │  │  ├─ GhostLights.tsx          # "Arwah cahaya" pemain lain (instanced, interpolasi)
 │  │  │  ├─ QuizGate.tsx             # Gapura + sensor trigger + animasi buka
-│  │  │  ├─ LevelTrack.tsx           # Lintasan dari JSON level (instanced)
+│  │  │  ├─ LevelTrack.tsx           # Lintasan dari definisi level TS (instanced)
 │  │  │  ├─ Checkpoint.tsx / KillZone.tsx
 │  │  │  └─ Podium.tsx
 │  │  └─ ui/
@@ -86,10 +89,11 @@ project-arsa/
 │  ├─ store/
 │  │  └─ useGameStore.ts
 │  ├─ lib/
-│  │  ├─ multiplayer.ts              # Channel realtime, throttle, interpolasi
+│  │  ├─ multiplayer.ts              # Relay arwah cahaya (host ↔ pemain), throttle
 │  │  ├─ backend/                    # GameBackend: LocalBackend, SupabaseBackend
 │  │  ├─ supabase/client.ts
-│  │  ├─ level/                      # loader & tipe definisi level
+│  │  ├─ audio.ts                    # Sintesis bunyi gamelan (Web Audio)
+│  │  ├─ level/                      # definisi level "Jalan Para Pahlawan" + tipe
 │  │  └─ device.ts                   # deteksi tier perangkat (low/mid/high)
 │  └─ types/
 ├─ supabase/
@@ -104,17 +108,16 @@ project-arsa/
 ```ts
 // src/lib/backend/types.ts
 export interface GameBackend {
-  joinRoom(pin: string, nickname: string, avatar: AvatarConfig): Promise<JoinResult>;
+  joinRoom(pin: string, nickname: string, avatar: AvatarConfig): Promise<JoinResult>; // simpan token
+  getState(): Promise<RoomState>;                                // dipanggil polling tiap 3 dtk
   openGate(gateIndex: number): Promise<PublicQuestion>;          // server mencatat opened_at
   submitAnswer(gateIndex: number, choiceIndex: number): Promise<AnswerResult>;
   reachFinish(): Promise<FinishResult>;
-  onRoomStatus(cb: (s: RoomStatus) => void): Unsubscribe;
-  onLeaderboard(cb: (rows: LeaderboardRow[]) => void): Unsubscribe;
 }
 
 export type PublicQuestion = {
   questionId: string; prompt: string; choices: string[];
-  mediaUrl?: string; timeLimitS: number;            // TANPA correctIndex
+  timeLimitS: number; attempt: number;             // TANPA correctIndex
 };
 export type AnswerResult = {
   isCorrect: boolean; pointsAwarded: number; totalScore: number;
@@ -152,7 +155,7 @@ Aturan: komponen 2D memakai selector (`useGameStore(s => s.me.score)`); komponen
 ```
 host: create room ──► status=lobby ──(start_room)──► playing* ──(semua finis | waktu habis | end_room)──► finished
       * start_room mengisi started_at = now()+3s; klien menampilkan countdown sampai started_at
-pemain:   join_room ─► Presence lobi ─────────────────────────────► gerak + open_gate/submit_answer ─► reach_finish ─► podium
+pemain:   join_room ─► polling lobi ─────────────────────────────► gerak + open_gate/submit_answer ─► reach_finish ─► podium
 ```
 
 ## 5. Design Tokens (Tailwind)
@@ -181,9 +184,10 @@ terakota:{ 700: '#9B2226' },                    // salah
 | Memalsukan waktu respons | `opened_at` dicatat server di `open_gate`; waktu respons = `now() - opened_at` di server. |
 | Lompat langsung ke finis | `reach_finish` menolak jika belum semua gate berstatus `solved`. |
 | Spam jawaban (brute force pilihan) | Cooldown server-side (`cooldown_until`) setelah jawaban salah; poin menurun per percobaan. |
-| Teleport via broadcast posisi palsu | Posisi hanya kosmetik (tidak memengaruhi skor). Klien penerima meng-*clamp* kecepatan tak wajar. |
-| Tebak PIN | PIN 6 digit, hanya unik di antara room aktif, rate limit join via RPC, host bisa *kick* & mengunci room. |
-| Nama tidak pantas | Filter kata sederhana di `join_room` + host bisa mengganti/kick. |
+| Mencuri identitas pemain lain | Token 64 heksadesimal (±244 bit acak), DB hanya menyimpan hash SHA-256; RPC tidak pernah mengembalikan token pemain lain. |
+| Posisi palsu di kanal broadcast | Posisi hanya kosmetik (tidak memengaruhi skor). Klien meng-*clamp* lompatan posisi tak wajar. |
+| Tebak PIN / spam join | PIN 6 digit; `max_players` per room (dikunci `FOR UPDATE`); host bisa *kick* & mengunci room. |
+| Nama tidak pantas | Host bisa *kick*; filter kata sederhana di klien. |
 
 ## 7. Keputusan yang Sengaja Ditunda
 

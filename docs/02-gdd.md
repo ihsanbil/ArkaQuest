@@ -12,6 +12,10 @@
 | **Sesi** | 5–15 menit per room |
 | **Target** | Siswa SD akhir–SMA; guru sebagai host |
 
+**Kesesuaian tema PADECO 2026** — *"Generasi Berkarakter, Wujudkan Semangat Lewat Karya Digital"* (studi kasus *Pahlawan*) + tema proyek *Produktivitas*:
+- **Produktivitas:** guru menghemat waktu (kuis cepat dibuat & dipakai ulang, penilaian otomatis, laporan per soal instan); siswa mendapat evaluasi formatif dengan umpan balik seketika.
+- **Karakter & kepahlawanan:** level perdana **"Jalan Para Pahlawan"** dan kuis demo **Pahlawan Nasional Indonesia**. Nilai *pantang menyerah* diwujudkan lewat mekanik coba lagi setelah salah (ornamen Parang), dan nilai *kebijaksanaan* lewat ornamen Kawung pada modal soal. Pemain yang finis mendapat gelar **"Penjaga Cahaya Arka"**.
+
 **Pilar desain**
 
 1. **Belajar adalah jalan maju.** Setiap jawaban benar secara harfiah membuka jalan; ilmu = cahaya yang menerangi lintasan.
@@ -61,7 +65,7 @@ Level didefinisikan dalam JSON (`public/levels/*.json`) dan disusun dari **modul
 | `gate` | Gapura Soal + checkpoint di depannya | — |
 | `finish` | Pelataran candi + gong/lonceng + podium | — |
 
-**Level contoh "Jalan Candi Arka"** (target 6–8 menit):
+**Level perdana "Jalan Para Pahlawan"** (target 6–8 menit). Tiap gerbang soal diberi nama nilai kepahlawanan: *Gapura Keberanian, Kejujuran, Persatuan, Pantang Menyerah, Rela Berkorban, Kebijaksanaan, Kerja Keras, Cinta Tanah Air*.
 
 ```
 Start ─ straight ─ gate#1 ─ gap ─ stepping ─ gate#2 ─ moving ─ bridge_hidden(gate#3) ─ spinner ─ gate#4 ─ ... ─ gate#N ─ finish
@@ -109,8 +113,8 @@ poin_soal = round(poin_dasar × faktor_waktu × faktor_percobaan) + bonus_streak
 
 ## 7. Alur Layar
 
-1. **Join (`/`)** — Logo ArkaQuest bersinar, input PIN 6 digit (keypad numerik), lalu nama (maks. 16 karakter), lalu pilih avatar (4–6 karakter preset + 6 warna kain/udeng).
-2. **Lobi 3D** — Pelataran kecil; avatar semua pemain berdiri (presence). Pemain sudah bisa berjalan/lompat (pemanasan kontrol). Banner: "Menunggu guru memulai…".
+1. **Join (`/`)** — Logo ArkaQuest bersinar, input PIN 6 digit (keypad numerik), lalu nama (maks. 16 karakter), lalu pilih avatar (karakter low-poly prosedural: 6 warna kain + 3 jenis penutup kepala: udeng, peci, kerudung).
+2. **Lobi 3D** — Pelataran kecil; daftar nama pemain lain (dari polling) mengapung sebagai lentera cahaya. Pemain sudah bisa berjalan/lompat untuk pemanasan kontrol. Banner: "Menunggu guru memulai…".
 3. **Countdown** — 3-2-1 dengan bunyi gong, kamera menyapu lintasan.
 4. **Main** — HUD: skor (emas, kiri atas), progres gate `3/8` berbentuk deret kawung yang menyala, mini leaderboard top-5 (kanan atas, bisa diciutkan di mobile), timer room.
 5. **Finis** — Pemain finis menjadi penonton (kamera orbit puncak) sampai room berakhir.
@@ -125,9 +129,10 @@ poin_soal = round(poin_dasar × faktor_waktu × faktor_percobaan) + bonus_streak
 - Gapura: siluet *candi bentar* / gapura paduraksa bergaya *low-poly*, ukiran sebagai tekstur normal/emissive mask; saat aktif, ukiran berpendar `emissive #E09F3E` intensitas berdenyut.
 - Lighting: `hemisphereLight` (langit `#FFE4B5`, tanah `#6B4423`) + satu `directionalLight` golden hour sudut rendah; fog `#F3E5AB` (near 30, far 90) yang juga menyembunyikan batas pandang.
 - Langit: gradien shader sederhana (krem → jingga keemasan), matahari = sprite bercahaya di arah finis.
-- Gaya: *stylized low-poly*, flat-shaded dengan sedikit gradien — murah dirender dan tidak lekang waktu.
+- Gaya: *stylized low-poly*, flat-shaded dengan sedikit gradien — murah dirender dan tidak lekang waktu. **Semua geometri dibangun di kode** (box, silinder, `ExtrudeGeometry` untuk siluet gapura) tanpa file model eksternal: 100 % orisinal dan tanpa risiko lisensi.
+- **Pemain lain = "arwah cahaya":** bola cahaya emas semi-transparan dengan label nama, meluncur halus mengikuti lintasan. Desain ini sengaja dipilih karena data posisi datang setiap ±2 detik (batas Realtime paket gratis), sekaligus menegaskan filosofi Arka: setiap pelajar adalah cahaya yang sedang menuju puncak.
 
-**Audio** — gamelan pentatonis (slendro) yang ringan: loop eksplorasi, *bonang* untuk benar, *gong* untuk countdown & finis, kendang pendek untuk lompat. Format `.ogg/.m4a` < 1 MB total untuk MVP; dimulai setelah interaksi pertama (kebijakan autoplay browser).
+**Audio** — gamelan pentatonis (slendro) yang ringan: loop eksplorasi, *bonang* untuk benar, *gong* untuk countdown & finis, kendang pendek untuk lompat. **Disintesis langsung dengan Web Audio API** (oscillator + envelope, tangga nada slendro), tanpa file audio. Ukurannya 0 KB dan sepenuhnya orisinal. Audio dimulai setelah interaksi pertama (kebijakan autoplay browser).
 
 ## 9. Aksesibilitas & Kenyamanan
 

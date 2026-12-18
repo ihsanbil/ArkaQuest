@@ -1,77 +1,80 @@
-# 05 — Roadmap Pengembangan
+# 05 — Roadmap: Sprint PADECO 2026 (18–23 Desember)
 
-Prinsip: setiap fase berakhir dengan sesuatu yang **bisa dimainkan dan diuji di HP sungguhan**. Estimasi untuk 1–2 developer.
+Tenggat: **23 Des 2026 pukul 23.59 WIB**. Target *code freeze*: **23 Des pukul 18.00 WIB**.
+Prinsip: **setiap akhir hari harus ada versi yang ter-deploy dan bisa dimainkan.** Kalau waktu habis, yang dikumpulkan adalah versi hari sebelumnya, bukan versi setengah jadi.
 
-## Fase 0 — Fondasi (± 1 minggu)
+Prioritas: **P0** wajib untuk dikumpulkan · **P1** sangat menambah nilai · **P2** hanya bila sempat.
 
-- [ ] Scaffold Next.js (App Router, TS, Tailwind, ESLint/Prettier), struktur folder sesuai `01-arsitektur-sistem.md`.
-- [ ] Design tokens Batik Sogan & Arka Gold di Tailwind, `next/font`, komponen `BatikPattern` (Kawung/Parang SVG).
-- [ ] `GameBackend` interface + `LocalBackend` (soal dari `public/quizzes/demo.json`).
-- [ ] Zustand store dasar (`phase`, `input`, `me`, `progress`).
-- [ ] Deteksi tier perangkat + overlay debug (`?debug=1`).
-- **Selesai bila:** halaman `/` dan `/play/demo` ter-deploy di Vercel preview; canvas kosong 60 FPS di HP uji.
+## Hari 1 — Kamis 18 Des: Fondasi ✅ dokumen
 
-## Fase 1 — MVP Single-Player "Jalan Candi Arka" (± 3 minggu)
+- [x] Dokumen desain (`docs/00`–`05`), skema DB + RPC teruji.
+- [ ] **P0** Scaffold Next.js + TS + Tailwind, token warna, font, `BatikPattern` (SVG Kawung/Parang).
+- [ ] **P0** Zustand store, `GameBackend` + `LocalBackend`, kuis demo `demo-pahlawan.json`.
+- [ ] **P0** `GameScene` (golden hour, fog, langit gradien) + `Player` (Rapier character controller, kamera follow) + kontrol keyboard.
+- [ ] **P0** Deploy pertama ke Vercel; buat proyek Supabase dan jalankan migrasi.
 
-- [ ] `GameScene`: golden hour lighting, fog krem, langit gradien.
-- [ ] `Player`: character controller Rapier (lari, lompat, coyote time, jump buffer), kamera follow.
-- [ ] Kontrol: WASD/Spasi (`KeyboardControls`) + `VirtualJoystick` & tombol lompat.
-- [ ] `LevelTrack` dari JSON: modul `straight`, `gap`, `stepping`, `moving`, `gate`, `finish` (low-poly placeholder → aset final menyusul).
-- [ ] `QuizGate` (sensor → kunci input → `QuizModal`) + konsekuensi benar (gerbang terbuka, boost) / salah (terpental, cooldown).
-- [ ] Checkpoint, `KillZone` + respawn.
-- [ ] HUD skor & progres gate, layar finis dengan skor & akurasi.
-- [ ] Audio dasar (gamelan loop, bonang, gong).
-- **Selesai bila:** seorang siswa dapat memainkan 8 soal dari awal hingga finis di HP kelas bawah ≥ 30 FPS, tanpa instruksi lisan.
-- **Validasi:** playtest dengan 5–10 siswa; ukur waktu selesai, titik jatuh terbanyak, kejelasan UI soal.
+## Hari 2 — Jumat 19 Des: Mode Latihan bisa dimainkan
 
-## Fase 2 — Backend & Dashboard Guru (± 2 minggu)
+- [ ] **P0** `LevelTrack` "Jalan Para Pahlawan" (modul straight, gap, stepping, moving, gate, finish) dari definisi TS.
+- [ ] **P0** `QuizGate` + `QuizModal` + konsekuensi benar (gerbang terbuka, boost) / salah (terpental, cooldown).
+- [ ] **P0** Checkpoint, kill zone + respawn, HUD skor & progres, layar finis.
+- [ ] **P0** `VirtualJoystick` + tombol lompat (uji di HP sungguhan).
+- **Selesai bila:** link Vercel → "Mode Latihan" bisa dimainkan dari awal sampai finis di HP dan laptop **tanpa server**. *Ini jaring pengaman lomba.*
 
-- [ ] Proyek Supabase (staging + produksi), terapkan `0001_init.sql`, `supabase gen types`.
-- [ ] Auth host (magic link/Google) + Anonymous Sign-in untuk pemain (+ Turnstile).
-- [ ] `/host`: CRUD kuis & soal, impor CSV, unggah gambar soal ke Storage.
-- [ ] `SupabaseBackend` (`join_room`, `open_gate`, `submit_answer`, `reach_finish`) — tukar dari `LocalBackend` tanpa mengubah komponen 3D.
-- [ ] pgTAP test untuk RLS & RPC di CI (`supabase test db`).
-- **Selesai bila:** guru membuat kuis → room → satu siswa bermain dengan soal dari DB dan skor tervalidasi server.
+## Hari 3 — Sabtu 20 Des: Dashboard Guru
 
-## Fase 3 — Multiplayer Real-Time (± 3 minggu)
+- [ ] **P0** Login guru (email + password, konfirmasi email dimatikan).
+- [ ] **P0** CRUD kuis & soal; **P1** impor CSV + unduh template CSV.
+- [ ] **P0** Buat room → layar proyektor (PIN besar + daftar pemain yang bergabung, polling).
+- [ ] **P0** `SupabaseBackend`: `join_room` (token di `localStorage`), `get_room_state`, `open_gate`, `submit_answer`, `reach_finish`.
 
-- [ ] `src/lib/multiplayer.ts`: kanal `room:{id}`, Presence (lobi), Broadcast posisi (kuantisasi, 8 Hz, buffer interpolasi 100 ms).
-- [ ] Lobi 3D: avatar semua pemain, pilih avatar & warna.
-- [ ] `RemotePlayers` (tanpa fisika, LOD, emote lompat/jatuh/gate terbuka).
-- [ ] Alur host: layar proyektor PIN, mulai (countdown), monitor live per gate, kick, kunci room, akhiri.
-- [ ] `LeaderboardHUD` dari Postgres Changes `room_players`.
-- [ ] Podium 3D (top 3) + daftar lengkap.
-- [ ] Reconnect & rejoin (refresh tidak menghilangkan progres).
-- [ ] Uji beban 40 bot klien; sesuaikan Hz/area of interest terhadap kuota Realtime.
-- **Selesai bila:** satu kelas (30 siswa, campuran HP & laptop) bermain bersamaan di Wi-Fi sekolah tanpa desync skor; FPS tetap ≥ 30 di HP kelas bawah.
+## Hari 4 — Minggu 21 Des: Kelas Multiplayer
 
-## Fase 4 — Polish & Rilis Publik v1.0 (± 2–3 minggu)
+- [ ] **P0** Alur join `/`: PIN → nama → avatar → lobi 3D; rejoin otomatis setelah refresh.
+- [ ] **P0** Countdown dari `started_at` (disinkronkan dengan `server_now`), `LeaderboardHUD`.
+- [ ] **P0** Monitor guru live (progres gate tiap pemain), mulai/akhiri/kick/kunci room.
+- [ ] **P0** Podium 3D top 3 + daftar lengkap.
+- **Selesai bila:** 1 laptop guru + 3–5 perangkat pemain bermain satu room sampai podium tanpa error.
 
-- [ ] Aset final: gapura berukir, modul kayu jati/bata terakota/batu candi, 6 avatar Nusantara, efek cahaya Arka.
-- [ ] Laporan guru: akurasi per soal, distraktor terpopuler, ekspor CSV.
-- [ ] Aksesibilitas: mode tanpa rintangan sulit, kurangi gerakan, ukuran teks.
-- [ ] PWA (ikon, splash, cache aset → pemuatan kedua instan; tetap tanpa instalasi wajib).
-- [ ] Observabilitas: Sentry (error klien), log RPC Supabase, analitik event (join, gate, finish, drop-off).
-- [ ] Auto-end room via `pg_cron`, rate limit `join_room`, filter nickname.
-- [ ] Halaman landing & dokumentasi guru.
+## Hari 5 — Senin 22 Des: Produktivitas & Polish
 
-## Fase 5 — Pasca-Rilis (backlog)
+- [ ] **P0** Laporan per soal (`room_report`): akurasi percobaan pertama, sebaran pilihan, waktu rata-rata; **P1** ekspor CSV.
+- [ ] **P1** Arwah cahaya (relay host, `GhostLights`).
+- [ ] **P1** Audio gamelan sintesis (bonang benar, gong countdown/finis).
+- [ ] **P1** Avatar prosedural (warna kain + penutup kepala), partikel cahaya saat benar.
+- [ ] **P0** Uji performa di HP kelas bawah (target ≥ 30 FPS), perbaiki yang paling berat.
+- [ ] **P0** GitHub Actions keepalive aktif (secret `SUPABASE_URL` & `SUPABASE_ANON_KEY`).
 
-- Level baru (Hutan Bambu, Pelabuhan Pinisi, Puncak Bromo) + editor level visual untuk guru.
-- Tipe soal: benar/salah, isian singkat, urutkan, gambar.
-- Mode tim (kelas dibagi kelompok), mode tugas mandiri (asinkron dengan tenggat).
-- Kosmetik yang dibuka lewat prestasi (motif batik untuk kain avatar).
-- Bank soal publik & kurasi per kurikulum (Kurikulum Merdeka).
-- Integrasi Google Classroom / LMS.
-- Bila perlu PvP/tabrakan antar-pemain atau > 60 pemain per room: evaluasi server game dedicated.
+## Hari 6 — Selasa 23 Des: Pengumpulan
 
-## Risiko Utama & Mitigasi
+| Waktu (WIB) | Tugas |
+|---|---|
+| s.d. 12.00 | Perbaikan bug saja, tanpa fitur baru. |
+| 12.00–15.00 | README final (nama tim, anggota, alur program, cara menjalankan), screenshot. |
+| 15.00–18.00 | **Code freeze 18.00.** Rekam video demo 3–5 menit (OBS): Mode Latihan → guru buat kuis & room → 2–3 perangkat bermain → podium → laporan per soal. |
+| 18.00–21.00 | Ubah repo ke **Public**, uji link deployment dari jendela incognito & HP, isi link pengumpulan. |
+| 21.00–23.59 | Cadangan waktu. Jangan push kode baru. |
 
-| Risiko | Dampak | Mitigasi |
-|---|---|---|
-| FPS buruk di HP murah | Siswa tidak bisa bermain | Anggaran aset ketat, tier adaptif, uji perangkat nyata sejak Fase 0 |
-| Wi-Fi sekolah lemah / NAT ketat | Lag, putus | Realtime via WebSocket 443; skor via RPC kecil; reconnect + rejoin; posisi boleh hilang |
-| Kuota Realtime Supabase | Throttle saat kelas besar | Kuantisasi, Hz adaptif, area of interest, uji beban sebelum rilis |
-| Siswa lebih fokus lari daripada belajar | Nilai edukasi turun | Skor didominasi jawaban benar; percobaan ulang bernilai lebih kecil; gate wajib berurutan |
-| Kecurangan (inspeksi jaringan) | Leaderboard tidak adil | Kunci jawaban tidak pernah dikirim; validasi & waktu di server |
-| Konten/nama tidak pantas | Masalah di kelas | Filter nickname, kick, kunci room |
+**Naskah video (±4 menit):**
+1. 0:00–0:30 — Masalah: evaluasi kelas memakan waktu guru dan membosankan bagi siswa. ArkaQuest = kuis sebagai petualangan "Jalan Para Pahlawan".
+2. 0:30–1:15 — Guru: login, buat/impor kuis, buat room (fokus produktivitas).
+3. 1:15–2:45 — Siswa join dengan PIN di HP & laptop; gameplay: lompat, gerbang soal, benar (gerbang terbuka) / salah (terpental + cooldown).
+4. 2:45–3:30 — Podium, lalu laporan per soal untuk guru.
+5. 3:30–4:00 — Arsitektur singkat: skor divalidasi server, 100 % gratis, tanpa aset eksternal.
+
+## Setelah Pengumpulan (24–30 Des)
+
+- **Dilarang menambah fitur ke repo yang dinilai.** Karya harus merupakan hasil periode 17–23 Des. Kalau ingin memperbaiki sesuatu, simpan di branch terpisah dan jangan di-merge sebelum penjurian selesai.
+- Pastikan keepalive berjalan (cek tab *Actions*) agar link tetap hidup sampai final 30 Des.
+- Latih presentasi & code review (lihat `00-kesesuaian-padeco.md` §3): jelaskan tiap modul dengan kata-kata sendiri.
+
+## Risiko Utama
+
+| Risiko | Mitigasi |
+|---|---|
+| Waktu tidak cukup | Urutan P0 → P1 → P2; Mode Latihan selesai di Hari 2 sebagai versi aman. |
+| FPS buruk di HP murah | Geometri prosedural ringan, tanpa bayangan real-time di mobile, tier adaptif. |
+| Kuota Supabase gratis terlampaui | Polling HTTP untuk data penting; Realtime hanya kosmetik dengan anggaran ≤ ±60 pesan/dtk. |
+| Wi-Fi satu IP untuk satu kelas | Pemain tidak memakai Supabase Auth (tanpa batas 30 login/jam/IP). |
+| Proyek Supabase dijeda saat penjurian/final | Keepalive harian + Mode Latihan yang tidak bergantung server. |
+| Tidak bisa menjelaskan kode saat code review | Kode sederhana per modul, komentar Bahasa Indonesia, dokumen keputusan desain di `docs/`. |

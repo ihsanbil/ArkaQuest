@@ -9,7 +9,7 @@
 | Segitiga terlihat | ≤ 80 rb | ≤ 300 rb |
 | Memori tekstur GPU | ≤ 64 MB | ≤ 192 MB |
 | JS awal (halaman `/`) | ≤ 120 KB gzip | — |
-| Unduhan sebelum bisa main (`/play`) | ≤ 5 MB | ≤ 8 MB (aset HD opsional) |
+| Unduhan sebelum bisa main (`/play`) | ≤ 2 MB (JS + WASM Rapier; tanpa file model/tekstur/audio) | sama |
 | Waktu ke lobi interaktif (4G) | ≤ 5 detik | — |
 
 Anggaran ini dicek di setiap PR yang menambah aset (lihat §8).
@@ -17,11 +17,11 @@ Anggaran ini dicek di setiap PR yang menambah aset (lihat §8).
 ## 2. Pemuatan & Ukuran Bundle
 
 - **Halaman join (`/`) tanpa three.js sama sekali.** Hanya React + Tailwind; Canvas dimuat lewat `dynamic(() => import('@/components/canvas/GameScene'), { ssr: false })` di `/play`. Prefetch chunk 3D dimulai di latar belakang begitu PIN valid (pemain masih mengetik nama → waktu tunggu tersembunyi).
-- **Aset 3D:** glTF/GLB dengan kompresi **Meshopt** (atau Draco) via `gltf-transform optimize`; tekstur **KTX2 (Basis UASTC/ETC1S)** → tetap terkompresi di GPU (hemat memori 4–6× dibanding PNG).
-- Satu **atlas tekstur** untuk seluruh modul lintasan (kayu, bata, batu, lis emas) → material bisa dibagi, draw call turun.
-- Avatar: satu mesh *skinned* ≤ 3 rb segitiga, ≤ 20 tulang, warna kain/udeng lewat *vertex color* / uniform — bukan tekstur berbeda per varian.
-- `useGLTF.preload` untuk level & avatar; Rapier WASM dimuat paralel dengan aset.
-- Audio dimuat malas setelah interaksi pertama.
+- **Tanpa file aset sama sekali.** Lintasan, gapura, dan avatar dibangun dari geometri prosedural (primitif + `ExtrudeGeometry`), sehingga tidak ada unduhan `.glb`/tekstur. Ini sekaligus memenuhi aturan orisinalitas dan kebijakan 100 % gratis.
+- Warna material memakai **vertex color / warna solid** dari palet (kayu jati, terakota, batu candi, emas). Material yang sama dipakai bersama oleh semua modul → draw call turun. Kesan "tekstur" serat kayu/batik dibuat dengan shader noise sederhana di tier high saja.
+- Avatar: susunan primitif (badan, kepala, kain, penutup kepala) ≤ 1 rb segitiga; animasi lari/lompat prosedural (ayunan sinus anggota tubuh), tanpa skinning/tulang.
+- Geometri dibuat **sekali** dan di-cache (`useMemo` di level modul), tidak pernah per frame.
+- Rapier WASM dimuat paralel dengan chunk JS. Audio disintesis (0 KB) setelah interaksi pertama.
 
 ## 3. Rendering
 
@@ -44,7 +44,7 @@ Anggaran ini dicek di setiap PR yang menambah aset (lihat §8).
 - **Lighting murah, tampak hangat:** `hemisphereLight` + 1 `directionalLight`. Tanpa point light dinamis. Bayangan real-time hanya di tier *high*; tier lain memakai **blob shadow** (decal lingkaran transparan di bawah karakter) + ambient occlusion yang **di-bake** ke vertex color/lightmap modul.
 - **Material:** `MeshLambertMaterial` / `MeshToonMaterial` untuk lingkungan di tier low (jauh lebih murah dari `MeshStandardMaterial`); emas memakai *emissive* + sedikit specular palsu, bukan environment map/reflection.
 - **Fog = culling gratis:** fog krem `#F3E5AB` menutup jarak > 90 m; `camera.far = 120`; modul di luar jangkauan tidak dirender (frustum culling bawaan + chunk level di-*mount* hanya bila dalam ±2 segmen dari pemain).
-- **Instancing:** platform, batu pijakan, lis emas, ornamen berulang → `<Instances>`/`InstancedMesh`. Avatar pemain lain: satu *skinned mesh* per pemain tetapi animasi disederhanakan di kejauhan (LOD: > 25 m → mesh statis tanpa skinning, > 50 m → *impostor* sprite / disembunyikan).
+- **Instancing:** platform, batu pijakan, lis emas, ornamen berulang → `<Instances>`/`InstancedMesh`. Pemain lain ("arwah cahaya"): **satu `InstancedMesh`** bola emissive untuk semua pemain (1 draw call), label nama hanya untuk 5 terdekat.
 - **Post-processing:** nonaktif di low/mid. Bloom emas di tier high saja (resolusi setengah). Efek "cahaya" gapura di tier low dicapai dengan *additive sprite/billboard*, bukan bloom.
 - **Langit:** satu mesh bola dengan shader gradien (tanpa HDRI).
 - **Partikel** (konfeti daun emas, cahaya jawaban benar): satu `Points`/instanced quad, pool tetap ≤ 200 partikel, dimatikan pada mode "kurangi gerakan".
@@ -78,23 +78,24 @@ Anggaran ini dicek di setiap PR yang menambah aset (lihat §8).
 
 ## 7. Jaringan & Baterai
 
-- Broadcast posisi 8 Hz saat bergerak, 1 Hz saat diam (heartbeat), berhenti saat tab tersembunyi (`visibilitychange`) — sekaligus menghentikan render loop.
-- Koordinat dikuantisasi (×100 → integer) dan dikirim sebagai array, bukan objek ber-key panjang.
-- Area of interest: abaikan/hentikan render pemain > 50 m.
-- Reconnect otomatis dengan *exponential backoff*; saat reconnect, state otoritatif diambil ulang (`room_players` milik sendiri + status room) sebelum melanjutkan.
+Dibatasi oleh kuota **Supabase Free: 100 pesan Realtime/detik (kirim + terima)**. Rincian di `03-skema-database.md` §6.
+- Skor/leaderboard/status: **polling HTTP `get_room_state` tiap 3 detik**, dihentikan saat tab tersembunyi (`visibilitychange`), yang sekaligus menghentikan render loop.
+- Arwah cahaya: posisi dikirim tiap *T* ≥ 2 detik ke relay host, dikuantisasi (×10 → integer), dalam bentuk array pendek.
+- Interpolasi menyusuri jalur level (bukan garis lurus), sehingga gerak tetap halus walau data jarang.
+- Gagal jaringan tidak menghentikan permainan: gerak tetap lokal; panggilan RPC diulang dengan *exponential backoff*; token di `localStorage` memungkinkan rejoin setelah refresh.
 
 ## 8. Pengukuran
 
 - Overlay debug (`?debug=1`): `r3f-perf` (FPS, draw calls, segitiga, memori GPU) — tidak ikut bundle produksi.
 - **Perangkat uji wajib:** 1 Android kelas bawah (≤ 3 GB RAM), 1 iPhone lama (mis. iPhone 8/SE2 — Safari WebGL2), 1 tablet, 1 laptop iGPU.
-- CI: skrip `gltf-transform inspect` + batas ukuran file di `public/models`; Lighthouse untuk halaman `/` (LCP < 2,5 s di 4G).
-- Uji beban realtime: skrip Node yang membuka 40 klien bot (join + broadcast posisi acak + menjawab soal) terhadap Supabase staging.
+- Lighthouse untuk halaman `/` (LCP < 2,5 s di 4G); `next build` menampilkan ukuran chunk `/play`.
+- Uji beban: skrip Node yang membuka 30–40 klien bot (join + polling + menjawab soal + kirim posisi), lalu memantau *Realtime logs* untuk error `tenant_events` (tanda kuota terlampaui).
 
 ## 9. Ringkasan Prioritas (dampak terbesar dulu)
 
-1. Pemain remote tanpa fisika + interpolasi buffer.
+1. Pemain lain = arwah cahaya instanced, tanpa fisika.
 2. Tanpa shadow map real-time di mobile (blob shadow + AO baked).
-3. Instancing + atlas tekstur + KTX2.
+3. Instancing + geometri prosedural tanpa file aset.
 4. Fog + jarak kamera pendek + chunking level.
 5. Tidak ada re-render React per frame.
 6. DPR adaptif + `PerformanceMonitor`.
