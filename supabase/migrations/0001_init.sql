@@ -1,0 +1,624 @@
+-- =============================================================================
+-- ArkaQuest — skema awal (Supabase / Postgres 15+)
+-- Prinsip: pemain TIDAK pernah membaca kunci jawaban dan TIDAK pernah menulis
+-- skor secara langsung. Semua perubahan gameplay melewati fungsi RPC di bawah.
+-- =============================================================================
+
+create extension if not exists pgcrypto;
+
+-- -----------------------------------------------------------------------------
+-- Tipe
+-- -----------------------------------------------------------------------------
+create type public.room_status as enum ('lobby', 'playing', 'finished');
+
+-- -----------------------------------------------------------------------------
+-- Tabel
+-- -----------------------------------------------------------------------------
+
+-- Paket kuis milik guru (host).
+create table public.quiz_sets (
+  id           uuid primary key default gen_random_uuid(),
+  owner_id     uuid not null references auth.users (id) on delete cascade,
+  title        text not null check (char_length(title) between 1 and 120),
+  description  text check (char_length(description) <= 1000),
+  subject      text check (char_length(subject) <= 60),
+  grade_level  text check (char_length(grade_level) <= 30),
+  is_public    boolean not null default false,
+  created_at   timestamptz not null default now(),
+  updated_at   timestamptz not null default now()
+);
+create index quiz_sets_owner_idx on public.quiz_sets (owner_id);
+
+-- Soal pilihan ganda. correct_index TIDAK dapat dibaca pemain (lihat RLS).
+create table public.questions (
+  id             uuid primary key default gen_random_uuid(),
+  quiz_set_id    uuid not null references public.quiz_sets (id) on delete cascade,
+  position       integer not null check (position >= 0),
+  prompt         text not null check (char_length(prompt) between 1 and 500),
+  choices        jsonb not null,
+  correct_index  smallint not null,
+  time_limit_s   smallint not null default 20 check (time_limit_s between 5 and 120),
+  points         integer not null default 1000 check (points between 0 and 5000),
+  media_url      text,
+  created_at     timestamptz not null default now(),
+  unique (quiz_set_id, position),
+  constraint questions_choices_shape check (
+    jsonb_typeof(choices) = 'array'
+    and jsonb_array_length(choices) between 2 and 4
+  ),
+  constraint questions_correct_in_range check (
+    correct_index >= 0 and correct_index < jsonb_array_length(choices)
+  )
+);
+
+-- Sesi permainan. PIN unik hanya di antara room yang belum selesai.
+create table public.rooms (
+  id           uuid primary key default gen_random_uuid(),
+  pin          text not null check (pin ~ '^[0-9]{6}$'),
+  host_id      uuid not null references auth.users (id) on delete cascade,
+  quiz_set_id  uuid not null references public.quiz_sets (id) on delete restrict,
+  level_id     text not null default 'jalan-candi-arka',
+  status       public.room_status not null default 'lobby',
+  gate_count   smallint not null check (gate_count between 1 and 20),
+  -- settings: { shuffle_questions, shuffle_choices, allow_late_join,
+  --             duration_s, reveal_after_wrong }
+  settings     jsonb not null default '{}'::jsonb,
+  is_locked    boolean not null default false,
+  created_at   timestamptz not null default now(),
+  started_at   timestamptz,          -- bisa di masa depan → countdown di klien
+  ends_at      timestamptz,
+  ended_at     timestamptz
+);
+create unique index rooms_active_pin_uniq on public.rooms (pin) where status <> 'finished';
+create index rooms_host_idx on public.rooms (host_id);
+create index rooms_quiz_set_idx on public.rooms (quiz_set_id);
+
+-- Pemain di dalam room (user anonim Supabase).
+create table public.room_players (
+  id              uuid primary key default gen_random_uuid(),
+  room_id         uuid not null references public.rooms (id) on delete cascade,
+  user_id         uuid not null references auth.users (id) on delete cascade,
+  nickname        text not null check (char_length(nickname) between 1 and 16),
+  avatar          jsonb not null default '{}'::jsonb,
+  score           integer not null default 0,
+  streak          smallint not null default 0,
+  correct_count   smallint not null default 0,   -- benar di percobaan pertama
+  gates_solved    smallint not null default 0,
+  cooldown_until  timestamptz,
+  finished_at     timestamptz,
+  finish_rank     smallint,
+  is_kicked       boolean not null default false,
+  joined_at       timestamptz not null default now(),
+  unique (room_id, user_id)
+);
+create unique index room_players_nickname_uniq on public.room_players (room_id, lower(nickname));
+create index room_players_user_idx on public.room_players (user_id);
+
+-- Status tiap gate per pemain (gate bersifat per-pemain).
+create table public.player_gates (
+  player_id       uuid not null references public.room_players (id) on delete cascade,
+  gate_index      smallint not null check (gate_index between 0 and 19),
+  room_id         uuid not null references public.rooms (id) on delete cascade,
+  question_id     uuid not null references public.questions (id) on delete cascade,
+  choice_order    smallint[] not null,   -- urutan tampilan → indeks asli
+  opened_at       timestamptz,           -- dicatat server; null = belum/tidak aktif
+  attempts        smallint not null default 0,
+  solved_at       timestamptz,
+  points_awarded  integer not null default 0,
+  primary key (player_id, gate_index)
+);
+create index player_gates_room_idx on public.player_gates (room_id);
+create index player_gates_question_idx on public.player_gates (question_id);
+
+-- Log jawaban (append-only) untuk analitik guru.
+create table public.answers (
+  id              bigint generated always as identity primary key,
+  room_id         uuid not null references public.rooms (id) on delete cascade,
+  player_id       uuid not null references public.room_players (id) on delete cascade,
+  question_id     uuid not null references public.questions (id) on delete cascade,
+  gate_index      smallint not null,
+  attempt_no      smallint not null,
+  choice_index    smallint not null,     -- indeks ASLI (bukan indeks tampilan)
+  is_correct      boolean not null,
+  response_ms     integer not null,
+  points_awarded  integer not null default 0,
+  created_at      timestamptz not null default now(),
+  unique (player_id, gate_index, attempt_no)
+);
+create index answers_room_question_idx on public.answers (room_id, question_id);
+create index answers_question_idx on public.answers (question_id);
+
+-- -----------------------------------------------------------------------------
+-- Helper
+-- -----------------------------------------------------------------------------
+create or replace function public.is_anonymous_user()
+returns boolean language sql stable as $$
+  select coalesce((auth.jwt() ->> 'is_anonymous')::boolean, false)
+$$;
+
+create or replace function public.is_room_host(p_room_id uuid)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (
+    select 1 from public.rooms r where r.id = p_room_id and r.host_id = auth.uid()
+  )
+$$;
+
+create or replace function public.is_room_member(p_room_id uuid)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (
+    select 1 from public.room_players p
+    where p.room_id = p_room_id and p.user_id = auth.uid() and not p.is_kicked
+  )
+$$;
+
+create or replace function public.touch_updated_at()
+returns trigger language plpgsql as $$
+begin
+  new.updated_at := now();
+  return new;
+end $$;
+
+create trigger quiz_sets_touch before update on public.quiz_sets
+  for each row execute function public.touch_updated_at();
+
+-- -----------------------------------------------------------------------------
+-- Row Level Security
+-- -----------------------------------------------------------------------------
+alter table public.quiz_sets    enable row level security;
+alter table public.questions    enable row level security;
+alter table public.rooms        enable row level security;
+alter table public.room_players enable row level security;
+alter table public.player_gates enable row level security;
+alter table public.answers      enable row level security;
+
+-- quiz_sets: pemilik penuh (bukan user anonim); kuis publik bisa dibaca host lain.
+create policy quiz_sets_owner_all on public.quiz_sets for all to authenticated
+  using (owner_id = auth.uid())
+  with check (owner_id = auth.uid() and not public.is_anonymous_user());
+create policy quiz_sets_public_read on public.quiz_sets for select to authenticated
+  using (is_public and not public.is_anonymous_user());
+
+-- questions: HANYA pemilik kuis (dan host lain untuk kuis publik). Pemain tidak punya policy.
+create policy questions_owner_all on public.questions for all to authenticated
+  using (exists (select 1 from public.quiz_sets q where q.id = quiz_set_id and q.owner_id = auth.uid()))
+  with check (exists (select 1 from public.quiz_sets q where q.id = quiz_set_id and q.owner_id = auth.uid()));
+create policy questions_public_read on public.questions for select to authenticated
+  using (not public.is_anonymous_user()
+         and exists (select 1 from public.quiz_sets q where q.id = quiz_set_id and q.is_public));
+
+-- rooms: host mengelola; pemain hanya membaca room tempat ia bergabung.
+-- Pembuatan room lewat RPC create_room (PIN dibangkitkan server).
+create policy rooms_host_select on public.rooms for select to authenticated
+  using (host_id = auth.uid());
+create policy rooms_host_update on public.rooms for update to authenticated
+  using (host_id = auth.uid()) with check (host_id = auth.uid());
+create policy rooms_host_delete on public.rooms for delete to authenticated
+  using (host_id = auth.uid());
+create policy rooms_member_select on public.rooms for select to authenticated
+  using (public.is_room_member(id));
+
+-- room_players: dibaca sesama anggota room & host. Tulis hanya lewat RPC.
+create policy room_players_read on public.room_players for select to authenticated
+  using (public.is_room_member(room_id) or public.is_room_host(room_id));
+
+-- player_gates & answers: pemain membaca miliknya sendiri; host membaca semua di room-nya.
+create policy player_gates_read on public.player_gates for select to authenticated
+  using (public.is_room_host(room_id)
+         or exists (select 1 from public.room_players p where p.id = player_id and p.user_id = auth.uid()));
+create policy answers_read on public.answers for select to authenticated
+  using (public.is_room_host(room_id)
+         or exists (select 1 from public.room_players p where p.id = player_id and p.user_id = auth.uid()));
+
+-- Pertahanan berlapis di atas RLS: role `anon` (belum sign-in) tidak menyentuh tabel
+-- sama sekali; tabel gameplay hanya ditulis oleh fungsi SECURITY DEFINER.
+revoke all on all tables in schema public from anon;
+revoke insert, update, delete on public.room_players, public.player_gates, public.answers
+  from authenticated;
+revoke insert, update on public.rooms from authenticated;
+-- Host hanya boleh mengubah kolom konfigurasi room secara langsung.
+grant update (level_id, settings, is_locked) on public.rooms to authenticated;
+
+-- -----------------------------------------------------------------------------
+-- RPC — Host
+-- -----------------------------------------------------------------------------
+create or replace function public.create_room(
+  p_quiz_set_id uuid,
+  p_gate_count  integer default null,
+  p_level_id    text default 'jalan-candi-arka',
+  p_settings    jsonb default '{}'::jsonb
+) returns public.rooms
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_qcount integer;
+  v_room   public.rooms;
+  v_try    integer := 0;
+begin
+  if auth.uid() is null or public.is_anonymous_user() then
+    raise exception 'HOST_AUTH_REQUIRED' using errcode = '42501';
+  end if;
+  if not exists (select 1 from public.quiz_sets q
+                 where q.id = p_quiz_set_id and (q.owner_id = auth.uid() or q.is_public)) then
+    raise exception 'QUIZ_NOT_FOUND' using errcode = 'P0002';
+  end if;
+
+  select count(*) into v_qcount from public.questions where quiz_set_id = p_quiz_set_id;
+  if v_qcount = 0 then
+    raise exception 'QUIZ_EMPTY' using errcode = '22023';
+  end if;
+
+  loop
+    begin
+      insert into public.rooms (pin, host_id, quiz_set_id, level_id, gate_count, settings)
+      values (
+        lpad((floor(random() * 1000000))::int::text, 6, '0'),
+        auth.uid(), p_quiz_set_id, coalesce(p_level_id, 'jalan-candi-arka'),
+        least(coalesce(p_gate_count, v_qcount), v_qcount, 20),
+        coalesce(p_settings, '{}'::jsonb)
+      )
+      returning * into v_room;
+      return v_room;
+    exception when unique_violation then
+      v_try := v_try + 1;
+      if v_try >= 10 then raise; end if;
+    end;
+  end loop;
+end $$;
+
+create or replace function public.start_room(p_room_id uuid, p_countdown_s integer default 3)
+returns public.rooms
+language plpgsql security definer set search_path = '' as $$
+declare v_room public.rooms;
+begin
+  update public.rooms r
+     set status = 'playing',
+         started_at = now() + make_interval(secs => greatest(coalesce(p_countdown_s, 3), 0)),
+         ends_at = now() + make_interval(secs => greatest(coalesce(p_countdown_s, 3), 0)
+                                                 + coalesce((r.settings ->> 'duration_s')::int, 900))
+   where r.id = p_room_id and r.host_id = auth.uid() and r.status = 'lobby'
+  returning * into v_room;
+  if v_room.id is null then
+    raise exception 'ROOM_NOT_STARTABLE' using errcode = '42501';
+  end if;
+  return v_room;
+end $$;
+
+create or replace function public.end_room(p_room_id uuid)
+returns public.rooms
+language plpgsql security definer set search_path = '' as $$
+declare v_room public.rooms;
+begin
+  update public.rooms
+     set status = 'finished', ended_at = now()
+   where id = p_room_id and host_id = auth.uid() and status <> 'finished'
+  returning * into v_room;
+  if v_room.id is null then
+    raise exception 'ROOM_NOT_FOUND' using errcode = 'P0002';
+  end if;
+  return v_room;
+end $$;
+
+create or replace function public.kick_player(p_player_id uuid)
+returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  update public.room_players p
+     set is_kicked = true
+   where p.id = p_player_id
+     and exists (select 1 from public.rooms r where r.id = p.room_id and r.host_id = auth.uid());
+  if not found then
+    raise exception 'PLAYER_NOT_FOUND' using errcode = 'P0002';
+  end if;
+end $$;
+
+-- -----------------------------------------------------------------------------
+-- RPC — Pemain
+-- -----------------------------------------------------------------------------
+create or replace function public.join_room(p_pin text, p_nickname text, p_avatar jsonb default '{}'::jsonb)
+returns public.room_players
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_room   public.rooms;
+  v_player public.room_players;
+  v_nick   text := btrim(regexp_replace(coalesce(p_nickname, ''), '\s+', ' ', 'g'));
+begin
+  if auth.uid() is null then
+    raise exception 'AUTH_REQUIRED' using errcode = '42501';
+  end if;
+  if char_length(v_nick) not between 1 and 16 then
+    raise exception 'NICKNAME_INVALID' using errcode = '22023';
+  end if;
+
+  select * into v_room from public.rooms where pin = p_pin and status <> 'finished';
+  if v_room.id is null then
+    raise exception 'ROOM_NOT_FOUND' using errcode = 'P0002';
+  end if;
+
+  -- Rejoin (refresh halaman / koneksi putus): kembalikan baris yang sama.
+  select * into v_player from public.room_players
+   where room_id = v_room.id and user_id = auth.uid();
+  if v_player.id is not null then
+    if v_player.is_kicked then
+      raise exception 'PLAYER_KICKED' using errcode = '42501';
+    end if;
+    return v_player;
+  end if;
+
+  if v_room.is_locked then
+    raise exception 'ROOM_LOCKED' using errcode = '42501';
+  end if;
+  if v_room.status = 'playing'
+     and not coalesce((v_room.settings ->> 'allow_late_join')::boolean, true) then
+    raise exception 'ROOM_ALREADY_STARTED' using errcode = '42501';
+  end if;
+
+  begin
+    insert into public.room_players (room_id, user_id, nickname, avatar)
+    values (v_room.id, auth.uid(), v_nick, coalesce(p_avatar, '{}'::jsonb))
+    returning * into v_player;
+  exception when unique_violation then
+    raise exception 'NICKNAME_TAKEN' using errcode = '23505';
+  end;
+  return v_player;
+end $$;
+
+-- Membuka gate berikutnya: mencatat opened_at di server dan mengembalikan soal TANPA kunci.
+create or replace function public.open_gate(p_room_id uuid, p_gate_index integer)
+returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_room    public.rooms;
+  v_player  public.room_players;
+  v_gate    public.player_gates;
+  v_q       public.questions;
+  v_shuffle_q boolean;
+  v_shuffle_c boolean;
+begin
+  select * into v_room from public.rooms where id = p_room_id;
+  if v_room.id is null or v_room.status <> 'playing'
+     or now() < v_room.started_at or now() > v_room.ends_at then
+    raise exception 'ROOM_NOT_PLAYING' using errcode = '42501';
+  end if;
+
+  select * into v_player from public.room_players
+   where room_id = p_room_id and user_id = auth.uid() and not is_kicked
+   for update;
+  if v_player.id is null then
+    raise exception 'NOT_IN_ROOM' using errcode = '42501';
+  end if;
+  if p_gate_index < 0 or p_gate_index >= v_room.gate_count then
+    raise exception 'GATE_INVALID' using errcode = '22023';
+  end if;
+  -- Gate harus dibuka berurutan.
+  if p_gate_index <> v_player.gates_solved then
+    raise exception 'GATE_OUT_OF_ORDER' using errcode = '22023';
+  end if;
+  if v_player.cooldown_until is not null and v_player.cooldown_until > now() then
+    raise exception 'COOLDOWN' using errcode = '22023',
+      detail = to_char(v_player.cooldown_until at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
+  end if;
+
+  select * into v_gate from public.player_gates
+   where player_id = v_player.id and gate_index = p_gate_index;
+
+  if v_gate.player_id is null then
+    v_shuffle_q := coalesce((v_room.settings ->> 'shuffle_questions')::boolean, false);
+    v_shuffle_c := coalesce((v_room.settings ->> 'shuffle_choices')::boolean, true);
+
+    select q.* into v_q
+      from public.questions q
+     where q.quiz_set_id = v_room.quiz_set_id
+     order by case when v_shuffle_q then md5(v_player.id::text || q.id::text) end,
+              q.position
+     offset p_gate_index limit 1;
+
+    insert into public.player_gates (player_id, gate_index, room_id, question_id, choice_order, opened_at)
+    values (
+      v_player.id, p_gate_index, p_room_id, v_q.id,
+      (select array_agg(i::smallint order by
+                case when v_shuffle_c then md5(v_player.id::text || v_q.id::text || i::text) end, i)
+         from generate_series(0, jsonb_array_length(v_q.choices) - 1) as i),
+      now()
+    )
+    returning * into v_gate;
+  else
+    if v_gate.solved_at is not null then
+      raise exception 'GATE_ALREADY_SOLVED' using errcode = '22023';
+    end if;
+    -- Buka ulang setelah salah / reconnect: timer dimulai lagi dari sekarang.
+    update public.player_gates set opened_at = now()
+     where player_id = v_player.id and gate_index = p_gate_index
+    returning * into v_gate;
+    select * into v_q from public.questions where id = v_gate.question_id;
+  end if;
+
+  return jsonb_build_object(
+    'gate_index',   p_gate_index,
+    'question_id',  v_q.id,
+    'prompt',       v_q.prompt,
+    'choices',      (select jsonb_agg(v_q.choices -> o order by ord)
+                       from unnest(v_gate.choice_order) with ordinality as t(o, ord)),
+    'media_url',    v_q.media_url,
+    'time_limit_s', v_q.time_limit_s,
+    'attempt',      v_gate.attempts + 1,
+    'opened_at',    v_gate.opened_at
+  );
+end $$;
+
+-- Menilai jawaban. p_choice_index = indeks TAMPILAN (urutan yang dilihat pemain).
+create or replace function public.submit_answer(p_room_id uuid, p_gate_index integer, p_choice_index integer)
+returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  c_grace_ms  constant integer := 1500;   -- toleransi latensi jaringan
+  v_room      public.rooms;
+  v_player    public.room_players;
+  v_gate      public.player_gates;
+  v_q         public.questions;
+  v_orig      smallint;
+  v_resp_ms   integer;
+  v_correct   boolean;
+  v_attempt   smallint;
+  v_points    integer := 0;
+  v_streak    smallint;
+  v_cooldown  timestamptz;
+  v_reveal    integer;
+begin
+  select * into v_room from public.rooms where id = p_room_id;
+  if v_room.id is null or v_room.status <> 'playing' or now() > v_room.ends_at then
+    raise exception 'ROOM_NOT_PLAYING' using errcode = '42501';
+  end if;
+
+  select * into v_player from public.room_players
+   where room_id = p_room_id and user_id = auth.uid() and not is_kicked
+   for update;
+  if v_player.id is null then
+    raise exception 'NOT_IN_ROOM' using errcode = '42501';
+  end if;
+
+  select * into v_gate from public.player_gates
+   where player_id = v_player.id and gate_index = p_gate_index
+   for update;
+  if v_gate.player_id is null or v_gate.opened_at is null or v_gate.solved_at is not null then
+    raise exception 'GATE_NOT_OPEN' using errcode = '22023';
+  end if;
+  if p_choice_index < 0 or p_choice_index >= array_length(v_gate.choice_order, 1) then
+    raise exception 'CHOICE_INVALID' using errcode = '22023';
+  end if;
+
+  select * into v_q from public.questions where id = v_gate.question_id;
+
+  v_orig    := v_gate.choice_order[p_choice_index + 1];
+  v_resp_ms := greatest(0, (extract(epoch from (now() - v_gate.opened_at)) * 1000)::integer);
+  v_correct := v_orig = v_q.correct_index and v_resp_ms <= v_q.time_limit_s * 1000 + c_grace_ms;
+  v_attempt := v_gate.attempts + 1;
+
+  if v_correct then
+    -- Lihat docs/02-gdd.md §6 untuk rumus.
+    v_points := round(
+        v_q.points
+      * (1 - 0.5 * least(v_resp_ms::numeric / (v_q.time_limit_s * 1000), 1))
+      * case v_attempt when 1 then 1.0 when 2 then 0.5 else 0.25 end
+    )::integer
+      + case when v_attempt = 1 then least(v_player.streak, 5) * 100 else 0 end;
+    v_streak   := case when v_attempt = 1 then v_player.streak + 1 else 0 end;
+    v_cooldown := null;
+
+    update public.player_gates
+       set attempts = v_attempt, solved_at = now(), opened_at = null, points_awarded = v_points
+     where player_id = v_player.id and gate_index = p_gate_index;
+
+    update public.room_players
+       set score = score + v_points,
+           streak = v_streak,
+           correct_count = correct_count + (v_attempt = 1)::int,
+           gates_solved = gates_solved + 1,
+           cooldown_until = null
+     where id = v_player.id;
+  else
+    v_streak   := 0;
+    v_cooldown := now() + make_interval(secs => least(5 + 2 * (v_attempt - 1), 11));
+
+    update public.player_gates
+       set attempts = v_attempt, opened_at = null
+     where player_id = v_player.id and gate_index = p_gate_index;
+
+    update public.room_players
+       set streak = 0, cooldown_until = v_cooldown
+     where id = v_player.id;
+
+    if v_attempt >= 2 and coalesce((v_room.settings ->> 'reveal_after_wrong')::boolean, true) then
+      v_reveal := array_position(v_gate.choice_order, v_q.correct_index) - 1;
+    end if;
+  end if;
+
+  insert into public.answers (room_id, player_id, question_id, gate_index, attempt_no,
+                              choice_index, is_correct, response_ms, points_awarded)
+  values (p_room_id, v_player.id, v_q.id, p_gate_index, v_attempt,
+          v_orig, v_correct, v_resp_ms, v_points);
+
+  return jsonb_build_object(
+    'is_correct',      v_correct,
+    'points_awarded',  v_points,
+    'total_score',     v_player.score + v_points,
+    'streak',          v_streak,
+    'attempt',         v_attempt,
+    'response_ms',     v_resp_ms,
+    'cooldown_until',  v_cooldown,
+    'reveal_index',    v_reveal
+  );
+end $$;
+
+create or replace function public.reach_finish(p_room_id uuid)
+returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_room    public.rooms;
+  v_player  public.room_players;
+  v_rank    smallint;
+  v_bonus   integer;
+begin
+  -- Kunci baris room agar pemberian peringkat berurutan (tidak ada dua juara 1).
+  select * into v_room from public.rooms where id = p_room_id for update;
+  if v_room.id is null or v_room.status <> 'playing' or now() > v_room.ends_at then
+    raise exception 'ROOM_NOT_PLAYING' using errcode = '42501';
+  end if;
+
+  select * into v_player from public.room_players
+   where room_id = p_room_id and user_id = auth.uid() and not is_kicked
+   for update;
+  if v_player.id is null then
+    raise exception 'NOT_IN_ROOM' using errcode = '42501';
+  end if;
+  if v_player.finished_at is not null then
+    return jsonb_build_object('rank', v_player.finish_rank, 'bonus', 0,
+                              'total_score', v_player.score, 'already_finished', true);
+  end if;
+  if v_player.gates_solved < v_room.gate_count then
+    raise exception 'GATES_INCOMPLETE' using errcode = '22023';
+  end if;
+
+  select count(*) + 1 into v_rank from public.room_players
+   where room_id = p_room_id and finished_at is not null;
+  v_bonus := case v_rank when 1 then 500 when 2 then 300 when 3 then 200 else 100 end;
+
+  update public.room_players
+     set finished_at = now(), finish_rank = v_rank, score = score + v_bonus
+   where id = v_player.id;
+
+  -- Semua pemain aktif sudah finis → room selesai otomatis.
+  if not exists (select 1 from public.room_players
+                  where room_id = p_room_id and not is_kicked and finished_at is null) then
+    update public.rooms set status = 'finished', ended_at = now() where id = p_room_id;
+  end if;
+
+  return jsonb_build_object('rank', v_rank, 'bonus', v_bonus,
+                            'total_score', v_player.score + v_bonus, 'already_finished', false);
+end $$;
+
+-- -----------------------------------------------------------------------------
+-- Hak eksekusi: hanya user yang sudah sign-in (termasuk anonim).
+-- -----------------------------------------------------------------------------
+revoke execute on all functions in schema public from public, anon;
+grant execute on function
+  public.is_anonymous_user(),
+  public.is_room_host(uuid),
+  public.is_room_member(uuid),
+  public.create_room(uuid, integer, text, jsonb),
+  public.start_room(uuid, integer),
+  public.end_room(uuid),
+  public.kick_player(uuid),
+  public.join_room(text, text, jsonb),
+  public.open_gate(uuid, integer),
+  public.submit_answer(uuid, integer, integer),
+  public.reach_finish(uuid)
+to authenticated;
+
+-- -----------------------------------------------------------------------------
+-- Realtime: status room & leaderboard via Postgres Changes.
+-- -----------------------------------------------------------------------------
+do $$
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    alter publication supabase_realtime add table public.rooms, public.room_players;
+  end if;
+end $$;
