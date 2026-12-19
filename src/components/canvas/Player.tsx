@@ -16,7 +16,8 @@ import { CapsuleCollider, RigidBody, useRapier, type RapierCollider, type Rapier
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { suara } from "@/lib/audio";
-import { BRIDGE, PATHS, type World } from "@/lib/world/worlds";
+import { posisiPemain } from "@/lib/posisi";
+import { BRIDGE, CANDI, PATHS, regionAt, type World } from "@/lib/world/worlds";
 import { useGameStore } from "@/store/useGameStore";
 import { Character, type AnimName } from "./Character";
 
@@ -155,6 +156,10 @@ export function Player({ world }: { world: World }) {
     const z = pos.z + m.z;
     rb.setNextKinematicTranslation({ x, y, z });
     playerPos.set(x, y, z);
+    posisiPemain.x = x;
+    posisiPemain.y = y;
+    posisiPemain.z = z;
+    posisiPemain.yaw = p.yaw;
 
     // --- 4. Cek posisi ---
     if (s.phase === "playing") {
@@ -208,6 +213,15 @@ export function Player({ world }: { world: World }) {
         if (cp && order.indexOf(cp) > order.indexOf(p.lastCheckpoint)) {
           p.lastCheckpoint = cp;
           s.reachCheckpoint(cp);
+        }
+      }
+
+      if (world.id === "pulau-arka") {
+        s.setRegion(regionAt(x, z));
+        // Sudah melewati gerbang Puncak Candi: jatuh dari dataran kembali ke depan Penjaga.
+        if (z < CANDI.gateZ - 2 && y > CANDI.top - 0.5 && p.lastCheckpoint !== "candi") {
+          p.lastCheckpoint = "candi";
+          s.reachCheckpoint("candi");
         }
       }
 

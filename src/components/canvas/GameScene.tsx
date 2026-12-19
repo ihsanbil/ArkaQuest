@@ -8,11 +8,12 @@ import { AdaptiveDpr, KeyboardControls, PerformanceMonitor } from "@react-three/
 import { Canvas, useThree } from "@react-three/fiber";
 import { Physics } from "@react-three/rapier";
 import { Suspense, useEffect } from "react";
-import { WORLDS } from "@/lib/world/worlds";
+import { CANDI, PENJAGA_PULAU, WORLDS } from "@/lib/world/worlds";
 import { useGameStore } from "@/store/useGameStore";
 import { Lighting, Sky, Water } from "./Environment";
 import { Coins, Guardian, KnowledgeBridge, Npc, PathFork, Portals, UnlockGate } from "./Interactives";
 import { Player, orbit } from "./Player";
+import { BentengDekor, KotaDekor, PrasastiSet } from "./PulauProps";
 import { Terrain } from "./Terrain";
 
 const KEY_MAP = [
@@ -44,7 +45,7 @@ export default function GameScene({ onReady }: { onReady?: () => void }) {
         <CameraDrag />
         <Lighting quality={quality} />
         <Sky />
-        <Water />
+        <Water y={WORLDS[worldId].waterY ?? -10} />
         <Suspense fallback={null}>
           <Physics key={worldId} gravity={[0, 0, 0]}>
             <WorldContent />
@@ -59,9 +60,11 @@ function WorldContent() {
   const worldId = useGameStore((s) => s.world);
   const world = WORLDS[worldId];
   const talkedSekar = useGameStore((s) => s.talkedSekar);
+  const talkedKiArka = useGameStore((s) => s.talkedSekar || s.solved > 0);
   const gate1Open = useGameStore((s) => s.gate1Open);
   const gate2Open = useGameStore((s) => s.gate2Open);
   const firstVisit = useGameStore((s) => s.profile.completed.length === 0);
+  const candiOpen = useGameStore((s) => s.candiOpen);
 
   return (
     <>
@@ -72,6 +75,15 @@ function WorldContent() {
         <>
           <Portals world={world} />
           <Npc id="kiArka" name="Ki Arka" character="mage" pos={[3, 0, 0]} faceYaw={-0.6} highlight={firstVisit} />
+        </>
+      ) : worldId === "pulau-arka" ? (
+        <>
+          <Npc id="kiArka" name="Ki Arka" character="mage" pos={[4, 0, -2]} faceYaw={-0.6} highlight={!talkedKiArka} />
+          <PrasastiSet list={world.prasasti ?? []} />
+          <KotaDekor />
+          <BentengDekor />
+          <UnlockGate z={CANDI.gateZ} y={CANDI.top} name="Gerbang Puncak Candi" open={candiOpen} />
+          <Guardian pos={PENJAGA_PULAU} />
         </>
       ) : (
         <>

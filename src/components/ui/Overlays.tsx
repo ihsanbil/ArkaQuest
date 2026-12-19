@@ -47,7 +47,7 @@ export function StartOverlay({ loading, touch }: { loading: boolean; touch: bool
       <h1 className="kilau-arka mt-1 font-judul text-3xl">{mode === "kelas" ? (kelas?.judul ?? "Menghubungkan...") : "Alun-Alun Arka"}</h1>
       <p className="mt-3 text-sm leading-relaxed text-mori-100">
         {mode === "kelas"
-          ? "Kamu akan menunggu di Alun-Alun bersama teman sekelas. Saat guru menekan Mulai, semua berangkat ke Lembah Pahlawan. Poinmu tampil di layar guru."
+          ? "Kamu akan menunggu di Alun-Alun bersama teman sekelas. Saat guru menekan Mulai, semua berangkat ke Pulau Arka. Poinmu tampil di layar guru."
           : "Jelajahi dunia, bicara dengan para tokoh, dan jawab pertanyaan untuk membuka jalan. Setiap jawaban benar menambah XP."}
       </p>
       <ul className="mt-4 grid gap-2 text-left text-sm">

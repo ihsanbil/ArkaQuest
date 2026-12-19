@@ -13,6 +13,7 @@ import { BRIDGE, WORLDS } from "@/lib/world/worlds";
 import { useShallow } from "zustand/react/shallow";
 import { currentQuest, useGameStore } from "@/store/useGameStore";
 import { Icon } from "./Icon";
+import { PetaMini } from "./PetaMini";
 
 const LETTERS = ["A", "B", "C", "D"];
 
@@ -27,7 +28,10 @@ export function HUD() {
           <ProfileBadge />
           <KelasBadge />
         </div>
-        <QuestTracker />
+        <div className="flex flex-col items-end gap-2">
+          <QuestTracker />
+          <PetaMini />
+        </div>
       </div>
       <HitungMundur />
       {!busy && <ZoneQuestion />}
@@ -95,7 +99,7 @@ function HitungMundur() {
   return (
     <div className="absolute inset-0 grid place-items-center" role="status" aria-live="assertive">
       <div className="text-center">
-        <p className="font-judul text-xl text-mori-50 drop-shadow">Berangkat ke Lembah Pahlawan</p>
+        <p className="font-judul text-xl text-mori-50 drop-shadow">Berangkat ke Pulau Arka</p>
         <p className="kilau-arka font-judul text-8xl drop-shadow-lg">{sisa}</p>
       </div>
     </div>

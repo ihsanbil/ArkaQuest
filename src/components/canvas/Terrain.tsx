@@ -15,6 +15,10 @@ const COLORS: Record<Material, string> = {
   tebing: "#9C8F7C",
   candi: "#B7A58A",
   plaza: "#C9B99B",
+  pasir: "#EBD9A6",
+  jalan: "#A89F91",
+  rumah: "#F1E3C8",
+  atap: "#B5562F",
 };
 
 export function Terrain({ world }: { world: World }) {

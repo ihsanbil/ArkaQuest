@@ -11,20 +11,22 @@ import { suara } from "@/lib/audio";
 import type { CharacterId } from "@/lib/characters";
 import type { SesiKelas, StatusRoom } from "@/lib/kelas";
 import { type Laporan, daftarLaporan, namaPemain } from "@/lib/laporan";
-import { type GameMode, infoMode, modeDariDunia } from "@/lib/mode";
+import { type GameMode, infoMode } from "@/lib/mode";
 import { IDX, paketAktif } from "@/lib/paket";
-import { type HasilFinis, type HasilJawab, type Penilai, PenilaiKelas, PenilaiLatihan, type SoalTampil } from "@/lib/penilai";
+import { type HasilFinis, type Penilai, PenilaiKelas, PenilaiLatihan, type SoalTampil } from "@/lib/penilai";
 import { type AchievementId, type Profile, loadProfile, saveProfile, xpForAnswer } from "@/lib/progress";
 import { pesanGalat } from "@/lib/supabase";
-import { BRIDGE, WORLDS, isArena, type Vec3, type WorldId } from "@/lib/world/worlds";
+import { BRIDGE, REGIONS, WORLDS, type RegionId, type Vec3, type WorldId } from "@/lib/world/worlds";
 
 export type Phase = "loading" | "ready" | "playing" | "paused" | "complete";
 export type Quality = "low" | "mid" | "high";
-type QuizSource = "gerbangKeberanian" | "gerbangKejujuran" | "penjaga";
+type QuizSource = "gerbangKeberanian" | "gerbangKejujuran" | "penjaga" | "prasasti";
 
 export type Dialog = { speaker: string; lines: string[]; index: number };
 export type Quiz = {
   source: QuizSource;
+  /** Prasasti Pulau Arka yang sedang dibaca (hanya untuk source "prasasti"). */
+  prasastiId?: string;
   idx: number;
   picked: number | null;
   result: "correct" | "wrong" | null;
@@ -55,9 +57,9 @@ const DIALOG: Record<string, Dialog> = {
     index: 0,
     lines: [
       "Selamat datang di Arka World. Aku Ki Arka, penjaga alun-alun ini.",
-      "Setiap portal adalah cara bermain yang berbeda, tetapi soalnya sama: menjelajah lembah, berlari, mendayung, memanjat, atau menjaga benteng.",
+      "Portal di utara membawamu ke Pulau Arka: pulau luas dengan hutan, kota, pesisir, dan candi. Portal di barat menuju Lembah Pahlawan.",
       "Bergerak dengan W A S D, lompat dengan Spasi, tekan E untuk berbicara. Tahan dan seret mouse untuk memutar kamera.",
-      "Pilih salah satu portal di sebelah utara. Aku menunggu kabar baik darimu.",
+      "Masuklah ke portal. Aku menunggu kabar baik darimu.",
     ],
   },
   kiArkaKelas: {
@@ -66,7 +68,7 @@ const DIALOG: Record<string, Dialog> = {
     lines: [
       "Selamat datang di kelas hari ini. Teman-temanmu sedang berkumpul di alun-alun.",
       "Pakai waktu menunggu untuk berlatih: W A S D untuk berjalan, Spasi untuk melompat, E untuk berbicara.",
-      "Begitu gurumu menekan Mulai, kalian semua langsung dibawa ke arena pilihan gurumu. Jawaban benar menambah poinmu di papan guru.",
+      "Begitu gurumu menekan Mulai, kalian semua langsung dibawa ke Pulau Arka. Jawaban benar menambah poinmu di papan guru.",
     ],
   },
   nyiSekar: {
@@ -77,6 +79,16 @@ const DIALOG: Record<string, Dialog> = {
       "Ia hanya memberi jalan kepada orang yang tekun belajar.",
       "Gerbang di depan dikunci prasasti. Baca prasastinya dan jawab pertanyaannya, maka gerbang akan terbuka.",
       "Setelah itu ada jalur dan jembatan yang rapuh. Pilih dengan teliti. Koin di sekitar lembah boleh kamu ambil.",
+    ],
+  },
+  kiArkaPulau: {
+    speaker: "Ki Arka",
+    index: 0,
+    lines: [
+      "Selamat datang di Pulau Arka. Penjaga Candi di puncak utara menutup jalan ke candi.",
+      "Prasasti tersebar di Hutan Gerilya, Kota 1945, dan Pesisir Benteng. Lihat titik emas di peta mini.",
+      "Setiap prasasti yang kamu jawab dengan benar akan menyala. Bila cukup banyak yang menyala, gerbang Puncak Candi terbuka.",
+      "Hati-hati dengan monster di hutan dan pesisir. Selamat berpetualang.",
     ],
   },
   penjaga: {
@@ -127,6 +139,12 @@ type GameState = {
   bridgeRow: number; // baris jembatan yang sedang dijawab (0, 1, lalu 2 = selesai)
   bridgeFallen: string[]; // "baris-kolom" pijakan yang runtuh
   gate2Open: boolean;
+  /** Pulau Arka: prasasti yang sudah menyala (terjawab benar). */
+  prasastiLit: string[];
+  /** Pulau Arka: gerbang Puncak Candi terbuka (semua soal prasasti sudah benar). */
+  candiOpen: boolean;
+  /** Pulau Arka: wilayah tempat pemain berada (untuk HUD). */
+  region: RegionId | null;
   guardian: { active: boolean; hp: number; max: number; defeated: boolean };
 
   dialog: Dialog | null;
@@ -166,10 +184,7 @@ type GameState = {
   continueQuiz(): void;
   stepPath(index: number): void;
   stepBridge(row: number, col: number): void;
-  /** Mode arcade: jawab soal yang sedang dikerjakan (indeks = solved). */
-  jawabMode(choice: number): Promise<HasilJawab | null>;
-  /** Mode arcade: semua soal selesai dan garis finis tercapai. */
-  selesaiMode(): void;
+  setRegion(region: RegionId | null): void;
   collectCoin(id: string): void;
   reachCheckpoint(name: string): void;
   fellOff(): void;
@@ -185,22 +200,31 @@ let sesi: SesiKelas | null = null;
 /** Progres siswa menurut server (untuk melanjutkan setelah refresh di tengah kelas). */
 let solvedServer = 0;
 
+/**
+ * Indeks soal pertama yang dijawab saat melawan Penjaga Candi.
+ * Lembah Pahlawan: soal 5 dst. Pulau Arka: tiga soal terakhir (sisanya di prasasti).
+ */
+export function penjagaMulai(world: WorldId, jumlah: number) {
+  return world === "pulau-arka" ? Math.max(0, jumlah - 3) : IDX.penjaga;
+}
+
 /** Status misi diturunkan dari jumlah soal yang sudah benar. */
-function progres(solved: number, jumlah: number) {
-  const penjaga = jumlah - IDX.penjaga;
+function progres(solved: number, jumlah: number, world: WorldId) {
+  const mulai = penjagaMulai(world, jumlah);
   return {
     gate1Open: solved > IDX.gerbangKeberanian,
     pathSolved: solved > IDX.simpangTiga,
     bridgeRow: Math.min(Math.max(solved - IDX.jembatan[0], 0), BRIDGE.rows.length),
     gate2Open: solved > IDX.gerbangKejujuran,
-    guardianHp: Math.max(0, jumlah - Math.max(solved, IDX.penjaga)),
-    guardianMax: penjaga,
+    candiOpen: solved >= mulai,
+    guardianHp: Math.max(0, jumlah - Math.max(solved, mulai)),
+    guardianMax: jumlah - mulai,
   };
 }
 
 const freshRun = (): Run => ({ xp: 0, coins: [], answered: 0, firstTry: 0, startedAt: Date.now() });
-const freshQuest = (jumlah: number) => {
-  const p = progres(0, jumlah);
+const freshQuest = (jumlah: number, world: WorldId) => {
+  const p = progres(0, jumlah, world);
   return {
     soal: Array.from({ length: jumlah }, () => null) as (SoalTampil | null)[],
     solved: 0,
@@ -215,6 +239,9 @@ const freshQuest = (jumlah: number) => {
     bridgeRow: 0,
     bridgeFallen: [] as string[],
     gate2Open: false,
+    prasastiLit: [] as string[],
+    candiOpen: p.candiOpen,
+    region: null as RegionId | null,
     guardian: { active: false, hp: p.guardianHp, max: p.guardianMax, defeated: false },
     dialog: null,
     dialogAfter: null,
@@ -263,7 +290,7 @@ export const useGameStore = create<GameState>((set, get) => {
         const profile = { ...s.profile, xp: s.profile.xp + xp };
         saveProfile(profile);
         const solved = idx + 1;
-        const p = progres(solved, s.jumlahSoal);
+        const p = progres(solved, s.jumlahSoal, s.world);
         set({
           busy: false,
           attempts,
@@ -306,7 +333,7 @@ export const useGameStore = create<GameState>((set, get) => {
       if (s.run.answered > 0 && s.run.firstTry === s.run.answered) earned.push("tanpaRagu");
       const koin = WORLDS[s.world].coins.length;
       if (koin > 0 && s.run.coins.length === koin) earned.push("pemburuKoin");
-      if (s.world === "lembah-pahlawan") earned.push("penaklukPenjaga");
+      if (s.world !== "alun-alun") earned.push("penaklukPenjaga");
     }
     const fresh = earned.filter((a) => !s.profile.achievements.includes(a));
     const profile: Profile = {
@@ -346,7 +373,7 @@ export const useGameStore = create<GameState>((set, get) => {
     run: freshRun(),
     judul: "",
     jumlahSoal: 0,
-    ...freshQuest(0),
+    ...freshQuest(0, "alun-alun"),
     kelas: null,
     checkpoint: WORLDS["alun-alun"].spawn,
     respawnSeq: 0,
@@ -380,7 +407,7 @@ export const useGameStore = create<GameState>((set, get) => {
         judul,
         jumlahSoal: jumlah,
         kelas: null,
-        ...freshQuest(jumlah),
+        ...freshQuest(jumlah, "alun-alun"),
       });
     },
 
@@ -391,15 +418,25 @@ export const useGameStore = create<GameState>((set, get) => {
 
     enterWorld(world) {
       suara.gapura();
-      set({ world, phase: "playing", checkpoint: WORLDS[world].spawn, run: freshRun(), ...freshQuest(get().jumlahSoal) });
+      set({ world, phase: "playing", checkpoint: WORLDS[world].spawn, run: freshRun(), ...freshQuest(get().jumlahSoal, world) });
       if (world === "alun-alun") return;
       // Mode kelas setelah refresh: lanjutkan dari progres yang tercatat di server.
       const n = get().mode === "kelas" ? Math.min(solvedServer, get().jumlahSoal) : 0;
-      if (n > 0 && world !== "lembah-pahlawan") set((st) => ({ ...progres(n, st.jumlahSoal), solved: n }));
-      else if (n > 0) {
-        const p = progres(n, get().jumlahSoal);
-        const cp = n >= IDX.penjaga ? "pelataran" : n >= IDX.gerbangKejujuran ? "seberang" : n >= IDX.jembatan[0] ? "jembatan" : "simpang";
-        set((st) => ({ ...p, solved: n, talkedSekar: true, guardian: { ...st.guardian, hp: p.guardianHp }, checkpoint: WORLDS[world].checkpoints[cp] }));
+      if (n > 0) {
+        const s = get();
+        const p = progres(n, s.jumlahSoal, world);
+        const mulai = penjagaMulai(world, s.jumlahSoal);
+        let checkpoint = s.checkpoint;
+        if (world === "pulau-arka") {
+          // Prasasti mana yang dulu dinyalakan tidak dicatat server; nyalakan n prasasti pertama.
+          const ids = (WORLDS[world].prasasti ?? []).slice(0, Math.min(n, mulai)).map((x) => x.id);
+          set({ prasastiLit: ids });
+          if (n >= mulai) checkpoint = WORLDS[world].checkpoints.candi;
+        } else {
+          const cp = n >= IDX.penjaga ? "pelataran" : n >= IDX.gerbangKejujuran ? "seberang" : n >= IDX.jembatan[0] ? "jembatan" : "simpang";
+          checkpoint = WORLDS[world].checkpoints[cp];
+        }
+        set((st) => ({ ...p, solved: n, talkedSekar: true, guardian: { ...st.guardian, hp: p.guardianHp }, checkpoint }));
       }
       ambilSoal(n);
       ambilSoal(n + 1);
@@ -407,8 +444,6 @@ export const useGameStore = create<GameState>((set, get) => {
 
     masukPortal(world) {
       const s = get();
-      // Arena mode arcade belum dibangun: beri tahu, jangan masuk ke dunia kosong.
-      if (isArena(world)) return get().showToast(`${WORLDS[world].nama} segera dibuka.`);
       if (s.mode === "kelas" && world !== "alun-alun") {
         const k = s.kelas;
         const dunia = k ? infoMode(k.gameMode).dunia : null;
@@ -442,7 +477,7 @@ export const useGameStore = create<GameState>((set, get) => {
       // Status pertama: siapkan penilai server dengan jumlah soal dari room.
       if (sesi && (penilai.mode !== "kelas" || s.jumlahSoal !== st.room.question_count)) {
         penilai = new PenilaiKelas(sesi.token, st.room.question_count);
-        set({ judul: st.room.title, jumlahSoal: st.room.question_count, ...freshQuest(st.room.question_count) });
+        set({ judul: st.room.title, jumlahSoal: st.room.question_count, ...freshQuest(st.room.question_count, s.world) });
       }
       set({ kelas });
       solvedServer = st.me.solved;
@@ -482,21 +517,35 @@ export const useGameStore = create<GameState>((set, get) => {
     setZone(zone) {
       if (get().zone !== zone) set({ zone });
     },
+    setRegion(region) {
+      if (get().region === region) return;
+      set({ region });
+      // Masuk wilayah baru = titik muncul kembali bila jatuh ke laut.
+      if (region && region !== "candi") get().reachCheckpoint(REGIONS[region].checkpoint);
+    },
 
     interact() {
       const s = get();
       if (s.phase !== "playing" || s.dialog || s.quiz) return;
-      const bukaSoal = (source: QuizSource, idx: number) => {
+      const bukaSoal = (source: QuizSource, idx: number, prasastiId?: string) => {
         if (!s.soal[idx]) {
           ambilSoal(idx);
           return get().showToast("Prasasti sedang dibaca, coba sebentar lagi.");
         }
-        set({ quiz: { source, idx, picked: null, result: null, kunci: null, fakta: "" } });
+        set({ quiz: { source, prasastiId, idx, picked: null, result: null, kunci: null, fakta: "" } });
         suara.gapura();
       };
-      switch (s.nearInteract) {
+      const near = s.nearInteract;
+      if (near?.startsWith("prasasti-")) {
+        if (s.prasastiLit.includes(near)) return get().showToast("Prasasti ini sudah menyala.");
+        if (s.candiOpen) return get().showToast("Gerbang Puncak Candi sudah terbuka. Naik ke utara.");
+        return bukaSoal("prasasti", s.solved, near);
+      }
+      const mulai = penjagaMulai(s.world, s.jumlahSoal);
+      switch (near) {
         case "kiArka":
-          set({ dialog: { ...(s.mode === "kelas" ? DIALOG.kiArkaKelas : DIALOG.kiArka) } });
+          // Di Pulau Arka, Ki Arka berperan sebagai pemandu (sama seperti Nyi Sekar di lembah).
+          set({ dialog: { ...(s.world === "pulau-arka" ? DIALOG.kiArkaPulau : s.mode === "kelas" ? DIALOG.kiArkaKelas : DIALOG.kiArka) }, talkedSekar: s.talkedSekar || s.world === "pulau-arka" });
           break;
         case "nyiSekar":
           set({ dialog: { ...DIALOG.nyiSekar }, talkedSekar: true });
@@ -513,7 +562,8 @@ export const useGameStore = create<GameState>((set, get) => {
           break;
         case "penjaga":
           if (s.guardian.defeated || s.guardian.active) return;
-          if (s.solved < IDX.penjaga) return get().showToast("Penjaga hanya mau melawan yang sudah melewati kedua gerbang.");
+          if (s.solved < mulai)
+            return get().showToast(s.world === "pulau-arka" ? "Nyalakan dulu prasasti di seluruh pulau." : "Penjaga hanya mau melawan yang sudah melewati kedua gerbang.");
           set({ dialog: { ...DIALOG.penjaga }, dialogAfter: "battle" });
           break;
       }
@@ -542,6 +592,7 @@ export const useGameStore = create<GameState>((set, get) => {
       const h = await nilai(q.idx, choice);
       if (!h) return set({ quiz: { ...q, picked: null } });
       set({ quiz: { ...q, picked: choice, result: h.correct ? "correct" : "wrong", kunci: h.kunci, fakta: h.fakta } });
+      if (h.correct && q.source === "prasasti" && q.prasastiId) set((s) => ({ prasastiLit: [...s.prasastiLit, q.prasastiId!] }));
       if (q.source === "penjaga") {
         set((s) => ({ fx: h.correct ? { ...s.fx, attack: s.fx.attack + 1 } : { ...s.fx, guardianAttack: s.fx.guardianAttack + 1 } }));
       }
@@ -555,6 +606,10 @@ export const useGameStore = create<GameState>((set, get) => {
       if (q.result === "wrong") {
         // Coba lagi soal yang sama; jawaban benar tetap tampil bila sudah dibuka (`kunci`).
         return set({ quiz: { ...q, picked: null, result: null } });
+      }
+      if (q.source === "prasasti") {
+        set({ quiz: null, fx: { ...s.fx, cheer: s.fx.cheer + 1 } });
+        return get().showToast(s.candiOpen ? "Gerbang Puncak Candi terbuka" : "Prasasti menyala");
       }
       if (q.source !== "penjaga") {
         set({ quiz: null, fx: { ...s.fx, cheer: s.fx.cheer + 1 } });
@@ -592,19 +647,6 @@ export const useGameStore = create<GameState>((set, get) => {
       } else set((st) => ({ bridgeFallen: [...st.bridgeFallen, `${row}-${col}`] }));
     },
 
-    async jawabMode(choice) {
-      const s = get();
-      if (s.busy || s.solved >= s.jumlahSoal || !s.soal[s.solved]) return null;
-      return nilai(s.solved, choice);
-    },
-
-    selesaiMode() {
-      const s = get();
-      if (s.phase !== "playing" || s.solved < s.jumlahSoal || !modeDariDunia(s.world)) return;
-      set((st) => ({ fx: { ...st.fx, cheer: st.fx.cheer + 1 } }));
-      void completeWorld();
-    },
-
     collectCoin(id) {
       const s = get();
       if (s.run.coins.includes(id)) return;
@@ -637,9 +679,15 @@ export function currentQuest(s: GameState): { title: string; detail?: string } {
   if (s.world === "alun-alun") {
     if (s.mode === "kelas") {
       if (!s.kelas || s.kelas.status === "lobby") return { title: "Menunggu guru memulai", detail: "Berlatih bergerak di alun-alun" };
-      return { title: "Bersiap berangkat ke Lembah Pahlawan" };
+      return { title: "Bersiap berangkat ke Pulau Arka" };
     }
-    return { title: "Masuk ke portal Lembah Pahlawan", detail: "Bicara dengan Ki Arka bila perlu petunjuk" };
+    return { title: "Masuk ke portal Pulau Arka", detail: "Bicara dengan Ki Arka bila perlu petunjuk" };
+  }
+  if (s.world === "pulau-arka") {
+    const perlu = penjagaMulai(s.world, s.jumlahSoal);
+    if (!s.candiOpen) return { title: "Nyalakan prasasti", detail: `${Math.min(s.solved, perlu)}/${perlu} menyala` };
+    if (!s.guardian.defeated) return { title: "Kalahkan Penjaga Candi", detail: `Sisa kekuatan ${s.guardian.hp}/${s.guardian.max}` };
+    return { title: "Pulau selesai" };
   }
   if (!s.talkedSekar && !s.gate1Open) return { title: "Bicara dengan Nyi Sekar" };
   if (!s.gate1Open) return { title: "Buka Gerbang Keberanian", detail: "Tekan E di depan prasasti" };

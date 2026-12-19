@@ -86,7 +86,7 @@ export function Npc({ id, name, character, pos, faceYaw = 0, highlight }: { id: 
 
 // ---------- Gerbang berprasasti (Unlock the Gate) ----------
 
-export function UnlockGate({ z, name, open }: { z: number; name: string; open: boolean }) {
+export function UnlockGate({ z, y = 0, name, open }: { z: number; y?: number; name: string; open: boolean }) {
   const left = useRef<THREE.Group>(null);
   const right = useRef<THREE.Group>(null);
   const glow = useRef<THREE.MeshBasicMaterial>(null);
@@ -98,7 +98,7 @@ export function UnlockGate({ z, name, open }: { z: number; name: string; open: b
   });
   const h = GATE_HALF_OPENING;
   return (
-    <group position={[0, 0, z]}>
+    <group position={[0, y, z]}>
       {[-1, 1].map((side) => (
         <group key={side} position={[side * (h + 0.6), 0, 0]}>
           {[0, 1, 2].map((t) => (
@@ -269,7 +269,7 @@ export function KnowledgeBridge() {
 
 const GUARDIAN_POS: Vec3 = [0, 0, -134];
 
-export function Guardian() {
+export function Guardian({ pos = GUARDIAN_POS }: { pos?: Vec3 }) {
   const anim = useRef<AnimName>("Unarmed_Idle");
   const orb = useRef<THREE.Mesh>(null);
   const wave = useRef<THREE.Mesh>(null);
@@ -299,9 +299,9 @@ export function Guardian() {
       const t = Math.min(1, k.orbT / 0.5);
       orb.current.visible = k.orbT < 0.5;
       orb.current.position.set(
-        THREE.MathUtils.lerp(playerPos.x, GUARDIAN_POS[0], t),
-        THREE.MathUtils.lerp(playerPos.y + 1.3, 3, t) + Math.sin(t * Math.PI) * 1.5,
-        THREE.MathUtils.lerp(playerPos.z, GUARDIAN_POS[2], t),
+        THREE.MathUtils.lerp(playerPos.x, pos[0], t) - pos[0],
+        THREE.MathUtils.lerp(playerPos.y + 1.3, pos[1] + 3, t) + Math.sin(t * Math.PI) * 1.5 - pos[1],
+        THREE.MathUtils.lerp(playerPos.z, pos[2], t) - pos[2],
       );
       if (k.orbT >= 0.5 && k.orbT - dt < 0.5) anim.current = s.guardian.hp <= 0 ? "Death_A" : "Hit_A";
     }
@@ -318,7 +318,7 @@ export function Guardian() {
   });
 
   return (
-    <group position={GUARDIAN_POS}>
+    <group position={pos}>
       <group ref={body}>
         <Character id="barbarian" anim={anim} scale={2.6} tint="#A8A090" />
       </group>

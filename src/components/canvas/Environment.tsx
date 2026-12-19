@@ -97,7 +97,7 @@ export function Sky() {
 }
 
 /** Air di dasar jurang: pemain yang jatuh terlihat jatuh ke sungai, bukan ke kehampaan. */
-export function Water() {
+export function Water({ y = -10 }: { y?: number }) {
   const ref = useRef<THREE.Mesh>(null);
   useFrame(({ camera, clock }) => {
     if (!ref.current) return;
@@ -106,7 +106,7 @@ export function Water() {
     (ref.current.material as THREE.MeshLambertMaterial).emissiveIntensity = 0.15 + Math.sin(clock.elapsedTime) * 0.04;
   });
   return (
-    <mesh ref={ref} rotation={[-Math.PI / 2, 0, 0]} position={[0, -10, 0]}>
+    <mesh ref={ref} rotation={[-Math.PI / 2, 0, 0]} position={[0, y, 0]}>
       <planeGeometry args={[400, 400]} />
       <meshLambertMaterial color="#3E9CC4" emissive="#7FD3F0" emissiveIntensity={0.15} />
     </mesh>

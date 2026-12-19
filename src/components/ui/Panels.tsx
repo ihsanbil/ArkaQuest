@@ -53,7 +53,12 @@ export function QuizPanel() {
 
   if (!quiz) return null;
   const soal = soalList[quiz.idx];
-  const title = quiz.source === "penjaga" ? "Pertanyaan Penjaga Candi" : quiz.source === "gerbangKeberanian" ? "Prasasti Gerbang Keberanian" : "Prasasti Gerbang Kejujuran";
+  const title = {
+    penjaga: "Pertanyaan Penjaga Candi",
+    gerbangKeberanian: "Prasasti Gerbang Keberanian",
+    gerbangKejujuran: "Prasasti Gerbang Kejujuran",
+    prasasti: `Prasasti ${quiz.idx + 1}`,
+  }[quiz.source];
   const wrong = quiz.result === "wrong";
 
   return (
