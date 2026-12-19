@@ -362,7 +362,7 @@ export const useGameStore = create<GameState>((set, get) => {
         });
         set((st) => ({ ...p, guardian: { ...st.guardian, hp: p.guardianHp } }));
         suara.benar();
-        efek.kirim({ jenis: "benar", teks: h.points !== null ? `+${h.points}` : `+${xp} XP`, warna: h.berlipat ? "#E09F3E" : "#F2C94C" });
+        efek.kirim({ jenis: "benar", teks: h.points !== null ? `+${h.points}` : `+${xp} XP`, warna: h.berlipat ? "#F0BB5C" : "#F2C94C" });
         get().showToast((h.points !== null ? `+${h.points} poin` : `+${xp} XP`) + (h.berlipat ? " (Semangat ×2)" : ""));
         ambilSoal(solved);
         ambilSoal(solved + 1);
@@ -797,7 +797,7 @@ export const useGameStore = create<GameState>((set, get) => {
         const q = get().quiz;
         if (sk === "obor" && h.hapus !== null && q) set({ quiz: { ...q, coret: [...q.coret, h.hapus] } });
         suara.gapura();
-        efek.kirim({ jenis: "skill", warna: { obor: "#F2A541", tameng: "#7FB7E0", semangat: "#E09F3E" }[sk] });
+        efek.kirim({ jenis: "skill", warna: { obor: "#F2A541", tameng: "#7FB7E0", semangat: "#F0BB5C" }[sk] });
         get().showToast({ obor: "Obor menyingkirkan satu jawaban salah", tameng: "Tameng siap menahan satu monster", semangat: "Semangat: jawaban benar berikutnya ×2" }[sk]);
       } catch (e) {
         get().showToast(pesanGalat(e));

@@ -35,10 +35,10 @@ export default function GameScene({ onReady }: { onReady?: () => void }) {
   return (
     <KeyboardControls map={KEY_MAP}>
       <Canvas
-        shadows={quality === "high"}
+        shadows={quality === "high" ? "soft" : false}
         dpr={quality === "low" ? [1, 1.25] : [1, 2]}
         gl={{ antialias: quality !== "low", powerPreference: "high-performance", stencil: false }}
-        camera={{ fov: 60, near: 0.1, far: 260, position: [0, 4, 14] }}
+        camera={{ fov: 50, near: 0.1, far: 260, position: [0, 7, 14] }}
         onCreated={() => onReady?.()}
       >
         <PerformanceMonitor
@@ -56,6 +56,7 @@ export default function GameScene({ onReady }: { onReady?: () => void }) {
           </Physics>
         </Suspense>
       </Canvas>
+      {quality !== "low" && <div className="miniatur" aria-hidden="true" />}
     </KeyboardControls>
   );
 }
@@ -132,7 +133,7 @@ function CameraDrag() {
     };
     const wheel = (e: WheelEvent) => {
       e.preventDefault();
-      orbit.distance = Math.min(12, Math.max(4, orbit.distance + e.deltaY * 0.01));
+      orbit.distance = Math.min(15, Math.max(5, orbit.distance + e.deltaY * 0.01));
     };
     const noMenu = (e: Event) => e.preventDefault();
     el.addEventListener("pointerdown", down);

@@ -7,7 +7,7 @@ import { MainMenu } from "@/components/ui/MainMenu";
 export default function Home() {
   return (
     <main className="relative flex min-h-dvh flex-col items-center justify-center overflow-hidden px-5 py-10">
-      <BatikPattern motif="kawung" color="#D4AF37" opacity={0.05} />
+      <BatikPattern motif="kawung" color="#E8A83A" opacity={0.05} />
       <div className="pointer-events-none absolute -top-40 left-1/2 size-[36rem] -translate-x-1/2 rounded-full bg-arka-500/15 blur-3xl" />
 
       <header className="relative mb-8 text-center">

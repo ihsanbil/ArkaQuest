@@ -171,7 +171,7 @@ export function acak(seed: number) {
 export const REGIONS: Record<RegionId, Region> = {
   alun: { id: "alun", nama: "Alun-Alun", warna: "#C9B99B", checkpoint: "start" },
   hutan: { id: "hutan", nama: "Hutan Gerilya", warna: "#2F8A48", checkpoint: "hutan" },
-  kota: { id: "kota", nama: "Kota 1945", warna: "#9B2226", checkpoint: "kota" },
+  kota: { id: "kota", nama: "Kota 1945", warna: "#A8402A", checkpoint: "kota" },
   pesisir: { id: "pesisir", nama: "Pesisir Benteng", warna: "#1D6E8C", checkpoint: "pesisir" },
   candi: { id: "candi", nama: "Puncak Candi", warna: "#B5651D", checkpoint: "candi" },
 };
@@ -252,14 +252,14 @@ function pohonPulau(): Vec3[] {
 /** Monster liar: berkeliaran di sekitar sarangnya, mengejar pemain yang mendekat. */
 export type MonsterLiar = { id: string; pos: Vec3; warna: string };
 export const MONSTER_PULAU: MonsterLiar[] = [
-  { id: "buto-0", pos: [-34, 0, -12], warna: "#7B2D8E" },
-  { id: "buto-1", pos: [-60, 0, -30], warna: "#9B2226" },
-  { id: "buto-2", pos: [-78, 0, 18], warna: "#7B2D8E" },
-  { id: "buto-3", pos: [-40, 0, 22], warna: "#2D6A4F" },
-  { id: "buto-4", pos: [-62, 0, 36], warna: "#9B2226" },
-  { id: "buto-5", pos: [-28, 0, 66], warna: "#1D6E8C" },
-  { id: "buto-6", pos: [24, 0, 58], warna: "#1D6E8C" },
-  { id: "buto-7", pos: [52, 0, 72], warna: "#7B2D8E" },
+  { id: "buto-0", pos: [-34, 0, -12], warna: "#7B4E8C" },
+  { id: "buto-1", pos: [-60, 0, -30], warna: "#B5553A" },
+  { id: "buto-2", pos: [-78, 0, 18], warna: "#7B4E8C" },
+  { id: "buto-3", pos: [-40, 0, 22], warna: "#4F7A5A" },
+  { id: "buto-4", pos: [-62, 0, 36], warna: "#B5553A" },
+  { id: "buto-5", pos: [-28, 0, 66], warna: "#3F7D92" },
+  { id: "buto-6", pos: [24, 0, 58], warna: "#3F7D92" },
+  { id: "buto-7", pos: [52, 0, 72], warna: "#7B4E8C" },
 ];
 
 export const PULAU: World = {

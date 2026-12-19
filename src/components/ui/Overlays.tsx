@@ -15,7 +15,7 @@ function Card({ children, label }: { children: React.ReactNode; label: string })
   return (
     <div className="absolute inset-0 z-40 grid place-items-center bg-sogan-950/60 p-4 backdrop-blur-[2px]">
       <div className="panel-sogan relative w-full max-w-md overflow-hidden p-6 text-center" role="dialog" aria-label={label}>
-        <BatikPattern motif="kawung" color="#D4AF37" opacity={0.07} />
+        <BatikPattern motif="kawung" color="#E8A83A" opacity={0.07} />
         <div className="relative">{children}</div>
       </div>
     </div>

@@ -12,6 +12,7 @@ import * as THREE from "three";
 import { MONSTER_PULAU, type MonsterLiar } from "@/lib/world/worlds";
 import { useGameStore } from "@/store/useGameStore";
 import { playerPos } from "./Player";
+import { bahanTanahLiat } from "./tanahLiat";
 
 const JARAK_LIHAT = 10; // mulai mengejar
 const JARAK_TANGKAP = 1.3; // duel dimulai
@@ -20,22 +21,22 @@ const LAJU_KEJAR = 3.6; // pemain berlari 6 m/s, jadi masih bisa kabur
 const LAJU_JALAN = 1.4;
 
 const _arah = new THREE.Vector3();
-const putih = new THREE.MeshLambertMaterial({ color: "#FFF8E7" });
+const putih = new THREE.MeshStandardMaterial({ color: "#FFF8E7", roughness: 0.9 });
 const hitam = new THREE.MeshBasicMaterial({ color: "#1A0F08" });
-const tanduk = new THREE.MeshLambertMaterial({ color: "#E2B93B", emissive: "#8A6A10", emissiveIntensity: 0.3 });
+const tanduk = bahanTanahLiat("#E8A83A");
 
 /** Tubuh Buto low-poly: badan bulat, tanduk emas, mata besar, dua taring. */
 function Buto({ warna, skala = 1 }: { warna: string; skala?: number }) {
-  const kulit = useMemo(() => new THREE.MeshLambertMaterial({ color: warna, flatShading: true }), [warna]);
+  const kulit = useMemo(() => bahanTanahLiat(warna, { butir: 0.08 }), [warna]);
   return (
     <group scale={skala}>
       <mesh position={[0, 0.85, 0]} material={kulit} scale={[1, 0.92, 0.9]}>
-        <icosahedronGeometry args={[0.8, 1]} />
+        <icosahedronGeometry args={[0.8, 3]} />
       </mesh>
       {[-1, 1].map((s) => (
         <group key={s}>
           <mesh position={[0.42 * s, 1.62, 0.05]} rotation={[0, 0, -0.5 * s]} material={tanduk}>
-            <coneGeometry args={[0.13, 0.5, 5]} />
+            <coneGeometry args={[0.13, 0.5, 10]} />
           </mesh>
           <mesh position={[0.27 * s, 1.08, 0.62]} material={putih}>
             <sphereGeometry args={[0.17, 10, 8]} />
@@ -48,7 +49,11 @@ function Buto({ warna, skala = 1 }: { warna: string; skala?: number }) {
           </mesh>
           {/* Lengan pendek */}
           <mesh position={[0.82 * s, 0.75, 0.1]} material={kulit}>
-            <sphereGeometry args={[0.24, 8, 6]} />
+            <sphereGeometry args={[0.24, 16, 12]} />
+          </mesh>
+          {/* Kaki bulat */}
+          <mesh position={[0.32 * s, 0.14, 0.1]} scale={[1, 0.6, 1.2]} material={kulit}>
+            <sphereGeometry args={[0.22, 14, 10]} />
           </mesh>
         </group>
       ))}

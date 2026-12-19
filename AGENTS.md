@@ -28,7 +28,7 @@ src/app/                 page.tsx (menu: gabung PIN + Mode Latihan) · petualang
 src/components/Adventure.tsx   memuat dunia, polling status kelas, keyboard global
 src/components/canvas/   GameScene, Player, Character, Terrain, Environment, Interactives,
                          PulauProps (prasasti, kota, benteng), Monsters (Buto liar & kiriman), Teman
-src/components/ui/       HUD, Panels (soal/dialog), Overlays (mulai, jeda, hasil), MainMenu, Icon, BatikPattern,
+src/components/ui/       HUD, Panels (soal/dialog), Overlays (mulai, jeda, hasil), MainMenu, Icon, BatikPattern, Kilatan,
                          Skill (energi kawung, skill, hati, duel, tangkis, target), PetaMini, PetaPulau
 src/components/guru/     RuangGuru (login, kuis, buka kelas), MonitorKelas, LatihanGuru
 src/store/useGameStore   Zustand: fase, dunia, soal, progres tantangan, kuis aktif, info kelas
@@ -56,20 +56,28 @@ public/models/characters KayKit CC0, dioptimasi
 - Halaman `/` tidak boleh mengimpor three.js. Canvas dan halaman guru dimuat dengan `dynamic(..., { ssr: false })`.
 - Aturan React Compiler (ESLint): jangan `setState` sinkron di dalam effect; pakai `useSyncExternalStore` atau callback asinkron.
 
-## 5. Desain Visual (jangan diganti tanpa persetujuan)
+## 5. Desain Visual: Diorama Tanah Liat (jangan diganti tanpa persetujuan)
+
+Dipilih peserta pada 19 Des 2026 menggantikan gaya batik sogan + emas. Game tetap 3D:
+Pulau Arka terlihat seperti mainan gerabah di atas meja. Nama token lama tetap dipakai
+supaya komponen tidak perlu diganti; nilainya sekarang warna tanah liat.
 
 | Token Tailwind | Hex | Pemakaian |
 |---|---|---|
-| `sogan-950` / `sogan-900` | `#2C1A11` / `#3B2314` | panel gelap, header, **teks di atas emas** |
-| `kayu-700` / `kayu-600` | `#6B4423` / `#8B5A2B` | tombol sekunder, kartu |
-| `mori-50` / `mori-100` | `#F5EFE6` / `#EAE0D5` | latar panel soal |
-| `arka-500` / `arka-400` | `#D4AF37` / `#E09F3E` | aksen, poin, CTA |
-| `pisang-700` | `#2D6A4F` | jawaban benar |
-| `terakota-700` | `#9B2226` | jawaban salah |
+| `sogan-950` / `sogan-900` | `#3F2716` / `#553522` | panel gelap, **teks di atas kuning** |
+| `kayu-700` / `kayu-600` | `#8A3F20` / `#B8875A` | bayangan alas panel, tombol sekunder |
+| `mori-50` / `mori-100` | `#FFF7EC` / `#EED9BB` | latar panel soal (krem gerabah) |
+| `arka-500` / `arka-400` | `#E8A83A` / `#F0BB5C` | aksen kuning kunyit, poin, CTA |
+| `pisang-700` | `#4F6B2A` | jawaban benar (lumut) |
+| `terakota-700` | `#A8402A` | jawaban salah |
+| `lempung` / `langit` | `#C2643C` / `#CFE3E8` | alas pulau, langit pastel |
 
-- **Teks putih di atas emas dilarang** (kontras 2,1:1). Gunakan `sogan-950`.
-- Ornamen batik (Kawung, Parang) berupa SVG di kode, opacity 4–8 %.
-- Dunia 3D: warna-warni cerah bergaya low-poly; UI bernuansa batik sogan + emas.
+- **Teks putih di atas kuning dilarang.** Gunakan `sogan-950`.
+- Huruf: Fredoka (judul) dan Nunito (isi), keduanya bulat.
+- Panel: sudut bulat besar dan "alas" bayangan padat di bawah (`.panel-mori`, `.panel-sogan`); tombol utama tertekan saat diklik.
+- Dunia 3D: `bahanTanahLiat()` (`src/components/canvas/tanahLiat.ts`) untuk tanah, pohon, monster, dan properti: doff, berbutir halus, sisi atas lebih terang. Cahaya studio lembut, kabut krem, kamera miring dari atas (pitch 0,6, FOV 50), tepi layar kabur (`.miniatur`) kecuali kualitas rendah.
+- Ornamen batik (Kawung, Parang) tetap boleh sebagai SVG di kode, opacity 4–8 %.
+- Rasa main lewat bus `src/lib/efek.ts`: partikel, angka melayang, guncangan, kilatan. Semua mati bila `prefers-reduced-motion`.
 
 ## 6. Aturan Permainan (sumber: `docs/02-gdd.md`)
 

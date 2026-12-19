@@ -72,7 +72,7 @@ function Monitor({ roomId }: { roomId: string }) {
 
   return (
     <main className="relative min-h-dvh overflow-hidden px-5 py-5">
-      <BatikPattern motif="kawung" color="#D4AF37" opacity={0.04} />
+      <BatikPattern motif="kawung" color="#E8A83A" opacity={0.04} />
       <div className="relative mx-auto max-w-7xl">
         <header className="flex flex-wrap items-center gap-4">
           <Link href="/guru" className="text-mori-100/70 hover:text-arka-500" aria-label="Kembali ke Ruang Guru">
@@ -257,8 +257,8 @@ function PetaKelas({ data }: { data: DataMonitor }) {
           const rank = data.players.indexOf(p) + 1;
           return (
             <g key={p.id} style={{ transform: `translate(${p.x}px, ${p.z}px)`, transition: "transform 3s linear" }}>
-              <circle r={rank <= 3 ? 4 : 3} fill={rank <= 3 ? "#E2B93B" : "#F5EFE6"} stroke="#2C1A11" strokeWidth={1.2} />
-              <text y={-6} textAnchor="middle" fontSize={7} fontWeight={700} fill="#2C1A11" stroke="#F5EFE6" strokeWidth={2} paintOrder="stroke">
+              <circle r={rank <= 3 ? 4 : 3} fill={rank <= 3 ? "#E8A83A" : "#FFF7EC"} stroke="#3F2716" strokeWidth={1.2} />
+              <text y={-6} textAnchor="middle" fontSize={7} fontWeight={700} fill="#3F2716" stroke="#FFF7EC" strokeWidth={2} paintOrder="stroke">
                 {p.nickname}
               </text>
             </g>

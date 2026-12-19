@@ -45,14 +45,14 @@ export function PetaMini() {
               cy={p.pos[2]}
               r={menyala ? 3.5 : 4.5}
               fill={menyala ? "#8FD694" : candiOpen ? "#6B6B6B" : "#FFD36B"}
-              stroke="#2C1A11"
+              stroke="#3F2716"
               strokeWidth={1.5}
             />
           );
         })}
         <g ref={panah}>
-          <circle r={6} fill="#2C1A11" opacity={0.5} />
-          <path d="M0 -7 L5 5 L0 2 L-5 5 Z" fill="#FFFFFF" stroke="#2C1A11" strokeWidth={1.2} />
+          <circle r={6} fill="#3F2716" opacity={0.5} />
+          <path d="M0 -7 L5 5 L0 2 L-5 5 Z" fill="#FFFFFF" stroke="#3F2716" strokeWidth={1.2} />
         </g>
       </svg>
       <div className="mt-1 truncate text-center text-[11px] font-semibold text-arka-400">{region ? REGIONS[region].nama : world.nama}</div>

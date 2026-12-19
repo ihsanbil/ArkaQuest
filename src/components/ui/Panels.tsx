@@ -18,7 +18,7 @@ export function DialogBox() {
   return (
     <div className="absolute inset-x-0 bottom-0 z-30 flex justify-center p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
       <button type="button" onClick={advance} className="panel-sogan panel-naik relative w-full max-w-2xl overflow-hidden px-5 py-4 text-left" data-testid="dialog">
-        <BatikPattern motif="kawung" color="#D4AF37" opacity={0.06} />
+        <BatikPattern motif="kawung" color="#E8A83A" opacity={0.06} />
         <div className="relative">
           <div className="font-judul text-lg text-arka-500">{dialog.speaker}</div>
           <p className="mt-1 text-base leading-relaxed text-mori-50">{dialog.lines[dialog.index]}</p>
@@ -64,7 +64,7 @@ export function QuizPanel() {
   return (
     <div className="absolute inset-x-0 bottom-0 z-30 flex justify-center p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
       <div className="panel-mori panel-naik relative w-full max-w-2xl overflow-hidden" role="dialog" aria-label={title} data-testid="soal">
-        <BatikPattern motif={wrong ? "parang" : "kawung"} color={wrong ? "#9B2226" : "#2C1A11"} opacity={0.06} />
+        <BatikPattern motif={wrong ? "parang" : "kawung"} color={wrong ? "#A8402A" : "#3F2716"} opacity={0.06} />
         <div className="relative flex items-center justify-between bg-sogan-900 px-4 py-2">
           <span className="font-judul text-arka-500">{title}</span>
           <div className="flex items-center gap-3">

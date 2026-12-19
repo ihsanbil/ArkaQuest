@@ -10,13 +10,14 @@ import { useRef } from "react";
 import * as THREE from "three";
 import { LAPANGAN_KOTA, type Prasasti, type Vec3 } from "@/lib/world/worlds";
 import { useGameStore } from "@/store/useGameStore";
+import { bahanTanahLiat } from "./tanahLiat";
 
-const batu = new THREE.MeshLambertMaterial({ color: "#B7A58A", flatShading: true });
-const emas = new THREE.MeshLambertMaterial({ color: "#E2B93B", emissive: "#8A6A10", emissiveIntensity: 0.45 });
-const besi = new THREE.MeshLambertMaterial({ color: "#3A3A3A" });
-const kayu = new THREE.MeshLambertMaterial({ color: "#6B4423" });
+const batu = bahanTanahLiat("#CDB18C");
+const emas = new THREE.MeshLambertMaterial({ color: "#E8A83A", emissive: "#8A6A10", emissiveIntensity: 0.45 });
+const besi = bahanTanahLiat("#5A4A40");
+const kayu = bahanTanahLiat("#8A5A3A");
 const merah = new THREE.MeshLambertMaterial({ color: "#C0392B", side: THREE.DoubleSide });
-const putih = new THREE.MeshLambertMaterial({ color: "#F5EFE6", side: THREE.DoubleSide });
+const putih = new THREE.MeshLambertMaterial({ color: "#FFF7EC", side: THREE.DoubleSide });
 
 // ---------- Prasasti ----------
 

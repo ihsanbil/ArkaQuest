@@ -35,13 +35,13 @@ export function EnergiKawung({ energi, size = 44 }: { energi: number; size?: num
           rx={3.2}
           ry={5.2}
           transform={`rotate(${k.rot} ${k.cx} ${k.cy})`}
-          fill={i < energi ? "#E2B93B" : "#3B2314"}
-          stroke="#D4AF37"
+          fill={i < energi ? "#E8A83A" : "#3B2314"}
+          stroke="#E8A83A"
           strokeWidth={0.9}
           className="transition-[fill] duration-500"
         />
       ))}
-      <circle cx={12} cy={12} r={2.1} fill={energi >= ENERGI_MAKS ? "#FFF1C2" : "#2C1A11"} stroke="#D4AF37" strokeWidth={0.9} />
+      <circle cx={12} cy={12} r={2.1} fill={energi >= ENERGI_MAKS ? "#FFF1C2" : "#3F2716"} stroke="#E8A83A" strokeWidth={0.9} />
     </svg>
   );
 }
@@ -104,7 +104,7 @@ export function SkillBar({ sembunyi = false }: { sembunyi?: boolean }) {
             title={`${k.nama} (${k.tombol}): ${k.cara}. ${keterangan}`}
             aria-label={`${k.nama}: ${k.cara}, ${keterangan}`}
             className={`relative grid size-12 place-items-center rounded-full border-2 transition ${
-              aktif ? "border-arka-400 bg-arka-500 text-sogan-950 shadow-[0_0_14px_#E09F3E]" : "border-arka-500/60 bg-sogan-950/85 text-arka-500 hover:border-arka-400"
+              aktif ? "border-arka-400 bg-arka-500 text-sogan-950 shadow-[0_0_14px_#F0BB5C]" : "border-arka-500/60 bg-sogan-950/85 text-arka-500 hover:border-arka-400"
             } ${redup && !aktif ? "opacity-45" : ""} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-arka-400`}
           >
             <Icon name={k.ikon} size={22} />
@@ -213,7 +213,7 @@ export function DuelPanel() {
   return (
     <div className="absolute inset-x-0 bottom-0 z-30 flex justify-center p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
       <div className="panel-mori panel-naik relative w-full max-w-2xl overflow-hidden" role="dialog" aria-label="Duel monster" data-testid="duel">
-        <BatikPattern motif="parang" color="#9B2226" opacity={0.06} />
+        <BatikPattern motif="parang" color="#A8402A" opacity={0.06} />
         <div className="relative flex items-center gap-2 bg-terakota-700 px-4 py-2 text-mori-50">
           <Icon name="taring" />
           <span className="font-judul">Buto menghadang</span>
@@ -275,14 +275,14 @@ export function SeranganPanel() {
               cy="24"
               r="20"
               fill="none"
-              stroke={frac > 0.35 ? "#E09F3E" : "#C0392B"}
+              stroke={frac > 0.35 ? "#F0BB5C" : "#C0392B"}
               strokeWidth="5"
               strokeLinecap="round"
               strokeDasharray={lingkar}
               strokeDashoffset={lingkar * (1 - frac)}
               transform="rotate(-90 24 24)"
             />
-            <text x="24" y="29" textAnchor="middle" fontSize="15" fontWeight="700" fill="#F5EFE6">
+            <text x="24" y="29" textAnchor="middle" fontSize="15" fontWeight="700" fill="#FFF7EC">
               {Math.ceil(sisa / 1000)}
             </text>
           </svg>

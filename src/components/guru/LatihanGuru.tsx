@@ -38,7 +38,7 @@ function bacaDraf(): string {
 export default function LatihanGuru() {
   return (
     <main className="relative min-h-dvh overflow-hidden px-4 py-8">
-      <BatikPattern motif="kawung" color="#D4AF37" opacity={0.05} />
+      <BatikPattern motif="kawung" color="#E8A83A" opacity={0.05} />
       <div className="relative mx-auto max-w-5xl">
         <header className="mb-6 flex flex-wrap items-end justify-between gap-3">
           <div>

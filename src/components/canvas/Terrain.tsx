@@ -8,17 +8,19 @@ import { CuboidCollider, RigidBody } from "@react-three/rapier";
 import { useMemo } from "react";
 import * as THREE from "three";
 import type { Box, Material, World } from "@/lib/world/worlds";
+import { bahanTanahLiat } from "./tanahLiat";
 
+// Palet Diorama Tanah Liat: lumut, gerabah, krem, dan terakota.
 const COLORS: Record<Material, string> = {
-  rumput: "#7CC461",
-  tanah: "#D7A96B",
-  tebing: "#9C8F7C",
-  candi: "#B7A58A",
-  plaza: "#C9B99B",
-  pasir: "#EBD9A6",
-  jalan: "#A89F91",
-  rumah: "#F1E3C8",
-  atap: "#B5562F",
+  rumput: "#7E9B45",
+  tanah: "#D49A62",
+  tebing: "#A88E76",
+  candi: "#D9BE96",
+  plaza: "#E6D2B0",
+  pasir: "#F0DDB4",
+  jalan: "#C9AE8C",
+  rumah: "#F3E2C4",
+  atap: "#C2643C",
 };
 
 export function Terrain({ world }: { world: World }) {
@@ -38,16 +40,16 @@ export function Terrain({ world }: { world: World }) {
       {byMaterial.map(([material, boxes]) => (
         <Instances key={material} limit={boxes.length}>
           <boxGeometry />
-          <meshLambertMaterial color={COLORS[material]} flatShading={material === "tebing"} />
+          <primitive object={bahanTanahLiat(COLORS[material], { butir: material === "rumput" ? 0.09 : 0.06 })} attach="material" />
           {boxes.map((b, i) => (
             <Instance key={i} position={b.pos} scale={b.size} />
           ))}
         </Instances>
       ))}
-      {/* Lapisan tanah di sisi kotak rumput supaya tepi jurang terlihat berlapis */}
+      {/* Alas terakota di bawah kotak rumput: pulau terlihat seperti diorama tanah liat di atas meja */}
       <Instances limit={world.boxes.length}>
         <boxGeometry />
-        <meshLambertMaterial color="#8A5A34" />
+        <primitive object={bahanTanahLiat("#C2643C", { butir: 0.08 })} attach="material" />
         {world.boxes
           .filter((b) => b.material === "rumput")
           .map((b, i) => (
@@ -61,7 +63,7 @@ export function Terrain({ world }: { world: World }) {
 
 /** Pohon low-poly: batang silinder + mahkota ikosahedron, digambar instanced. */
 function Trees({ world }: { world: World }) {
-  const leafColors = useMemo(() => ["#3E9B4F", "#56B35A", "#2F8A48", "#6CC05E"].map((c) => new THREE.Color(c)), []);
+  const leafColors = useMemo(() => ["#5E7D33", "#6E8B3D", "#4F6B2A", "#86A350"].map((c) => new THREE.Color(c)), []);
   return (
     <>
       <RigidBody type="fixed" colliders={false}>
@@ -70,15 +72,15 @@ function Trees({ world }: { world: World }) {
         ))}
       </RigidBody>
       <Instances limit={world.trees.length}>
-        <cylinderGeometry args={[0.22, 0.32, 1, 6]} />
-        <meshLambertMaterial color="#7A4E2D" />
+        <cylinderGeometry args={[0.24, 0.34, 1, 10]} />
+        <primitive object={bahanTanahLiat("#8A5A3A")} attach="material" />
         {world.trees.map(([x, z, s], i) => (
           <Instance key={i} position={[x, 0.9 * s, z]} scale={[s, 1.8 * s, s]} />
         ))}
       </Instances>
       <Instances limit={world.trees.length * 2}>
-        <icosahedronGeometry args={[1, 0]} />
-        <meshLambertMaterial flatShading />
+        <icosahedronGeometry args={[1, 2]} />
+        <primitive object={bahanTanahLiat("#ffffff", { butir: 0.1 })} attach="material" />
         {world.trees.flatMap(([x, z, s], i) => [
           <Instance key={`a${i}`} position={[x, 2.6 * s, z]} scale={1.5 * s} color={leafColors[i % 4]} />,
           <Instance key={`b${i}`} position={[x + 0.3 * s, 3.6 * s, z - 0.2 * s]} scale={1 * s} color={leafColors[(i + 1) % 4]} />,

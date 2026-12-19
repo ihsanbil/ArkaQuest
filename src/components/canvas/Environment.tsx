@@ -8,25 +8,29 @@ import { useMemo, useRef } from "react";
 import * as THREE from "three";
 import type { Quality } from "@/store/useGameStore";
 
-export const FOG_COLOR = "#CFE8F3";
+export const FOG_COLOR = "#E9E4D6";
 
 export function Lighting({ quality }: { quality: Quality }) {
   const shadows = quality === "high";
   return (
     <>
-      <hemisphereLight args={["#BFE3FF", "#5C8A3A", 1.5]} />
+      {/* Cahaya studio lembut seperti foto diorama: langit krem-biru, pantulan meja hangat */}
+      <hemisphereLight args={["#F4F1E6", "#B98A66", 1.9]} />
       <directionalLight
-        color="#FFF1D6"
-        intensity={2.4}
-        position={[-14, 22, 10]}
+        color="#FFE9C9"
+        intensity={2.1}
+        position={[-16, 26, 12]}
         castShadow={shadows}
-        shadow-mapSize={[1024, 1024]}
+        shadow-mapSize={[2048, 2048]}
+        shadow-bias={-0.0004}
+        shadow-normalBias={0.04}
+        shadow-radius={4}
         shadow-camera-left={-30}
         shadow-camera-right={30}
         shadow-camera-top={30}
         shadow-camera-bottom={-30}
       />
-      <fog attach="fog" args={[FOG_COLOR, 35, 120]} />
+      <fog attach="fog" args={[FOG_COLOR, 40, 130]} />
     </>
   );
 }
@@ -39,8 +43,8 @@ export function Sky() {
         depthWrite: false,
         fog: false,
         uniforms: {
-          top: { value: new THREE.Color("#4FA3E0") },
-          mid: { value: new THREE.Color("#A8D8F0") },
+          top: { value: new THREE.Color("#A9CFDA") },
+          mid: { value: new THREE.Color("#DCEAE6") },
           bottom: { value: new THREE.Color(FOG_COLOR) },
         },
         vertexShader: /* glsl */ `
@@ -68,10 +72,6 @@ export function Sky() {
       <mesh material={material} renderOrder={-1}>
         <sphereGeometry args={[160, 24, 16]} />
       </mesh>
-      <mesh position={[-60, 70, -110]}>
-        <circleGeometry args={[8, 32]} />
-        <meshBasicMaterial color="#FFF8DC" fog={false} />
-      </mesh>
       {/* Awan sederhana: kumpulan elips putih datar */}
       {[
         [-50, 40, -120, 1.2],
@@ -85,9 +85,9 @@ export function Sky() {
             [-6, -1, 5],
             [6, -1.2, 5.5],
           ].map(([cx, cy, r], j) => (
-            <mesh key={j} position={[cx, cy, 0]} scale={[1, 0.45, 0.4]}>
-              <sphereGeometry args={[r, 10, 8]} />
-              <meshBasicMaterial color="#FFFFFF" fog={false} transparent opacity={0.9} />
+            <mesh key={j} position={[cx, cy, 0]} scale={[1, 0.6, 0.6]}>
+              <sphereGeometry args={[r, 16, 12]} />
+              <meshStandardMaterial color="#FFFBF3" roughness={1} fog={false} emissive="#F3EADB" emissiveIntensity={0.55} />
             </mesh>
           ))}
         </group>
@@ -108,7 +108,7 @@ export function Water({ y = -10 }: { y?: number }) {
   return (
     <mesh ref={ref} rotation={[-Math.PI / 2, 0, 0]} position={[0, y, 0]}>
       <planeGeometry args={[400, 400]} />
-      <meshLambertMaterial color="#3E9CC4" emissive="#7FD3F0" emissiveIntensity={0.15} />
+      <meshLambertMaterial color="#8DBAC4" emissive="#BFE0E4" emissiveIntensity={0.15} />
     </mesh>
   );
 }

@@ -1,10 +1,10 @@
 import type { Metadata, Viewport } from "next";
-import { Marcellus, Plus_Jakarta_Sans } from "next/font/google";
+import { Fredoka, Nunito } from "next/font/google";
 import "./globals.css";
 
-// Judul: serif berkarakter. Isi: sans yang mudah dibaca di layar kecil.
-const marcellus = Marcellus({ variable: "--font-marcellus", weight: "400", subsets: ["latin"], display: "swap" });
-const jakarta = Plus_Jakarta_Sans({ variable: "--font-jakarta", subsets: ["latin"], display: "swap" });
+// Gaya Diorama Tanah Liat: judul bulat empuk (Fredoka), isi bulat dan mudah dibaca (Nunito).
+const fredoka = Fredoka({ variable: "--font-fredoka", weight: ["500", "600", "700"], subsets: ["latin"], display: "swap" });
+const nunito = Nunito({ variable: "--font-nunito", subsets: ["latin"], display: "swap" });
 
 export const metadata: Metadata = {
   title: "ArkaQuest — Jalan Para Pahlawan",
@@ -17,12 +17,12 @@ export const viewport: Viewport = {
   maximumScale: 1,
   userScalable: false,
   viewportFit: "cover",
-  themeColor: "#2C1A11",
+  themeColor: "#3F2716",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="id" className={`${marcellus.variable} ${jakarta.variable} h-full antialiased`}>
+    <html lang="id" className={`${fredoka.variable} ${nunito.variable} h-full antialiased`}>
       <body className="min-h-full font-sans">{children}</body>
     </html>
   );

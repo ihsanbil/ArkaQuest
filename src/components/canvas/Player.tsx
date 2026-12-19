@@ -31,8 +31,8 @@ const JUMP_CUT = 0.45; // tombol lompat dilepas cepat → lompatan pendek
 const ACCEL_GROUND = 45;
 const DECEL_GROUND = 38;
 const ACCEL_AIR = 14;
-const FOV_BASE = 60;
-const FOV_SPRINT = 69;
+const FOV_BASE = 50; // sempit = kesan miniatur diorama
+const FOV_SPRINT = 57;
 const MAX_FALL = 30;
 const COYOTE_S = 0.12; // masih boleh lompat sesaat setelah meninggalkan tepi
 const JUMP_BUFFER_S = 0.12; // tombol lompat sedikit sebelum mendarat tetap dihitung
@@ -40,7 +40,7 @@ const CAPSULE_RADIUS = 0.35;
 const CAPSULE_HALF = 0.525;
 
 /** Kamera orbit: diubah oleh seret mouse/jari (CameraDrag), dibaca di sini. */
-export const orbit = { yaw: 0, pitch: 0.38, distance: 7 };
+export const orbit = { yaw: 0, pitch: 0.6, distance: 9.5 }; // miring dari atas, seperti melihat diorama di meja
 /** Posisi pemain terakhir, untuk efek visual komponen lain (dibaca di useFrame). */
 export const playerPos = new THREE.Vector3();
 
@@ -93,6 +93,8 @@ export function Player({ world }: { world: World }) {
     c.setApplyImpulsesToDynamicBodies(false);
     controller.current = c;
     orbit.yaw = 0;
+    orbit.pitch = 0.6;
+    orbit.distance = 9.5;
     const lepas = efek.dengar((e) => {
       const k = KEKUATAN_GETAR[e.jenis];
       if (k && !gerakDikurangi()) getar.trauma = Math.min(1, getar.trauma + k);

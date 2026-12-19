@@ -20,8 +20,8 @@ export function PetaPulauDasar({ candiOpen = false }: { candiOpen?: boolean }) {
       <line x1={-60} y1={4} x2={30} y2={4} stroke="#D7A96B" strokeWidth={3} />
       <line x1={0} y1={-46} x2={0} y2={46} stroke="#D7A96B" strokeWidth={3} />
       {/* Gerbang candi & Penjaga */}
-      <rect x={-4} y={CANDI.gateZ - 1.5} width={8} height={3} fill={candiOpen ? "#8FD694" : "#9B2226"} />
-      <circle cx={PENJAGA_PULAU[0]} cy={PENJAGA_PULAU[2]} r={4} fill="#2C1A11" stroke="#E2B93B" strokeWidth={1.5} />
+      <rect x={-4} y={CANDI.gateZ - 1.5} width={8} height={3} fill={candiOpen ? "#8FD694" : "#A8402A"} />
+      <circle cx={PENJAGA_PULAU[0]} cy={PENJAGA_PULAU[2]} r={4} fill="#3F2716" stroke="#E8A83A" strokeWidth={1.5} />
     </>
   );
 }

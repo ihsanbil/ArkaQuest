@@ -15,11 +15,12 @@ import { IDX } from "@/lib/paket";
 import { useGameStore } from "@/store/useGameStore";
 import { Character, type AnimName } from "./Character";
 import { playerPos } from "./Player";
+import { bahanTanahLiat } from "./tanahLiat";
 
 const LETTERS = ["A", "B", "C", "D"];
-const gold = new THREE.MeshLambertMaterial({ color: "#E2B93B", emissive: "#8A6A10", emissiveIntensity: 0.45 });
-const stone = new THREE.MeshLambertMaterial({ color: "#B7A58A", flatShading: true });
-const wood = new THREE.MeshLambertMaterial({ color: "#8B5A2B" });
+const gold = new THREE.MeshLambertMaterial({ color: "#E8A83A", emissive: "#8A6A10", emissiveIntensity: 0.45 });
+const stone = bahanTanahLiat("#D9BE96");
+const wood = bahanTanahLiat("#9A6440");
 
 /** Label 3D berbentuk papan kayu kecil (HTML, tajam di semua resolusi). */
 function Label({ position, children, tone = "kayu" }: { position: Vec3; children: React.ReactNode; tone?: "kayu" | "emas" | "redup" }) {

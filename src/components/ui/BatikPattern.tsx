@@ -10,7 +10,7 @@ type Props = {
   className?: string;
 };
 
-export function BatikPattern({ motif, color = "#2C1A11", opacity = 0.06, className = "" }: Props) {
+export function BatikPattern({ motif, color = "#3F2716", opacity = 0.06, className = "" }: Props) {
   const id = useId().replace(/:/g, "");
   return (
     <svg aria-hidden className={`pointer-events-none absolute inset-0 h-full w-full ${className}`} style={{ opacity }}>
