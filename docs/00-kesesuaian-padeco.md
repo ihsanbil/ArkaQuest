@@ -23,9 +23,9 @@ Sumber: *Petunjuk Teknis PADECO 2026* dan *Notulen Technical Meeting 16 Desember
 
 | Kriteria juri | Bukti di ArkaQuest |
 |---|---|
-| Kompleksitas & fungsionalitas sistem | Dunia 3D dengan fisika dan karakter ber-rig; 5 jenis tantangan soal; kelas live multi-siswa; Ruang Guru (akun, kuis, kelas); monitor proyektor live; poin tervalidasi server; rekap CSV. |
+| Kompleksitas & fungsionalitas sistem | Dunia terbuka 3D Pulau Arka (5 wilayah, peta mini) dengan fisika dan karakter ber-rig; prasasti bebas rute; monster liar yang mengulang soal lama; energi + 4 skill; serangan monster dua arah antar siswa yang dinilai server; teman terlihat di peta; kelas live multi-siswa; Ruang Guru (akun, kuis, kelas); monitor proyektor live; poin tervalidasi server; rekap CSV. |
 | Arsitektur kode | Antarmuka `Penilai` (lokal ↔ server) sehingga satu store melayani dua mode; store Zustand terpisah dari render loop; aturan main di RPC Postgres + RLS; migrasi teruji di Postgres lokal. |
-| Inovasi fitur | Soal dipetakan otomatis menjadi tantangan dunia (gerbang, jalur, jembatan, pertarungan); urutan pilihan diacak per siswa di server; berjalan penuh di paket gratis tanpa Realtime. |
+| Inovasi fitur | Soal dipetakan otomatis menjadi tantangan dunia (prasasti, duel monster, pertarungan Penjaga); monster liar sebagai latihan mengingat kembali (*retrieval practice*); serangan hanya ke peringkat di atas supaya yang tertinggal bisa mengejar; guru bisa mematikan serangan; urutan pilihan diacak per siswa di server; berjalan penuh di paket gratis tanpa Realtime. |
 | UI/UX | Estetika Batik Sogan & Arka Gold, ikon SVG buatan sendiri, kontras tinggi di panel soal, kontrol keyboard + sentuh, monitor terbaca dari belakang kelas. |
 | Kesesuaian tema | Lihat §5. |
 | Mempertanggungjawabkan source code | Setiap modul punya satu tanggung jawab, komentar berbahasa Indonesia, dokumen `docs/` menjelaskan *mengapa* setiap keputusan diambil. |
@@ -37,6 +37,8 @@ Sumber: *Petunjuk Teknis PADECO 2026* dan *Notulen Technical Meeting 16 Desember
 4. Mengapa memakai polling 3 detik, bukan Realtime (batas 100 pesan/detik, perhitungan di `03` §6).
 5. Bagaimana satu store melayani Mode Latihan dan kelas live (`Penilai`).
 6. Bagaimana `useFrame` membaca input tanpa re-render React, dan bagaimana interaksi dideteksi dengan cek posisi.
+7. Mengapa energi, skill, dan serangan monster dihitung di server (`use_skill`, `send_monster`, `defend_attack`), bagaimana serangan kedaluwarsa diselesaikan lewat polling (`resolve_attacks`), dan mengapa baris `attacks` dikunci sebelum baris siswa (mencegah deadlock).
+8. Mengapa posisi teman lewat polling 3 detik lalu digerakkan halus di klien (lerp), bukan Realtime.
 
 ## 4. Kebijakan 100 % Gratis & Tanpa Fitur AI
 
@@ -73,7 +75,7 @@ ArkaQuest diposisikan sebagai **alat kerja guru**:
 | Memantau kelas | Berkeliling melihat layar siswa | Satu layar monitor: peringkat, progres, siswa terputus |
 | Merekap nilai | Menyalin ke spreadsheet | Satu klik **Unduh CSV** |
 
-**Karakter & semangat pahlawan:** dunia **Lembah Pahlawan** dengan Gerbang Keberanian dan Gerbang Kejujuran (nilai karakter), kuis contoh *Pahlawan Nasional*, tokoh Ki Arka dan Nyi Sekar yang menuturkan kisah perjuangan, serta mekanik "coba lagi" setelah salah sebagai wujud sikap pantang menyerah.
+**Karakter & semangat pahlawan:** **Pulau Arka** dengan wilayah Hutan Gerilya (perang gerilya), Kota 1945 (bendera merah putih, kabar Proklamasi), Pesisir Benteng (meriam pertahanan), dan Puncak Candi; **Lembah Pahlawan** dengan Gerbang Keberanian dan Gerbang Kejujuran (nilai karakter), kuis contoh *Pahlawan Nasional*, tokoh Ki Arka dan Nyi Sekar yang menuturkan kisah perjuangan, serta mekanik "coba lagi" setelah salah sebagai wujud sikap pantang menyerah.
 
 > Catatan: notulen menyebut ada 3 tema yang ditetapkan. Pastikan nama tema yang dipilih di formulir pengumpulan adalah **Produktivitas** sesuai pengumuman panitia.
 

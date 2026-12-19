@@ -22,9 +22,10 @@
 ## 2. Core Loop
 
 ```
-Siswa:  Alun-Alun (menunggu) ─► Mulai ─► Lembah Pahlawan
-          ─► Gerbang Keberanian ─► Simpang Tiga ─► Jembatan Pengetahuan
-          ─► Gerbang Kejujuran ─► Penjaga Candi ─► Hasil (poin, urutan finis, 5 besar)
+Siswa:  Alun-Alun (menunggu) ─► Mulai ─► Pulau Arka
+          ─► jelajah bebas: nyalakan prasasti di Hutan Gerilya, Kota 1945, Pesisir Benteng
+             (sambil melawan monster liar, memakai skill, menyerang / ditangkis teman)
+          ─► gerbang Puncak Candi terbuka ─► Penjaga Candi ─► Hasil (poin, urutan finis, 5 besar)
 
 Guru:   tulis kuis ─► buka kelas (PIN) ─► Mulai ─► pantau monitor ─► podium + CSV
 ```
@@ -37,6 +38,7 @@ Guru:   tulis kuis ─► buka kelas (PIN) ─► Mulai ─► pantau monitor �
 | Lompat | Spasi | Tombol lompat |
 | Bicara / baca prasasti / tantang | E | Tombol aksi (muncul saat dekat) |
 | Pilih jawaban | Klik atau 1–3 | Ketuk |
+| Skill (Pulau Arka) | Q Obor · 1 Tameng · 2 Semangat · 3 Kirim Monster | Tombol ikon di sisi kanan |
 | Lanjut | Enter / E | Ketuk "Lanjut" |
 | Jeda | Esc | Tombol jeda |
 
@@ -45,9 +47,46 @@ Kamera orang ketiga mengikuti karakter. Petunjuk interaksi muncul di bawah layar
 ## 4. Dunia & Tantangan
 
 ### 4.1 Alun-Alun (hub)
-Tempat menunggu. Ki Arka menjelaskan tujuan dan cara bermain. Portal di utara menuju Lembah Pahlawan; di kelas live portal baru terbuka setelah guru menekan Mulai, dan semua siswa dipindahkan bersama setelah hitung mundur.
+Tempat menunggu. Ki Arka menjelaskan tujuan dan cara bermain. Portal utara menuju **Pulau Arka** (dunia utama, dipakai di kelas live); portal barat menuju **Lembah Pahlawan** (petualangan klasik, Mode Latihan). Di kelas live semua siswa dipindahkan bersama ke Pulau Arka setelah guru menekan Mulai dan hitung mundur selesai.
 
-### 4.2 Lembah Pahlawan
+### 4.2 Pulau Arka (dunia utama)
+Satu peta besar (±180 × 185 m) yang bebas dijelajah, dengan peta mini di pojok kanan atas (`src/lib/world/worlds.ts`, `PULAU`):
+
+| Wilayah | Letak | Isi |
+|---|---|---|
+| Alun-Alun | tengah | titik muncul, Ki Arka (pemandu) |
+| Hutan Gerilya | barat | pohon rapat, 3 prasasti, sarang monster |
+| Kota 1945 | timur | rumah beratap, bendera merah putih, lapangan bendera, 3 prasasti |
+| Pesisir Benteng | selatan | pantai, benteng batu, meriam, 3 prasasti, monster |
+| Puncak Candi | utara | dataran tinggi berpagar tembok, gerbang, candi berundak, Penjaga Candi |
+
+**Pemetaan soal:** soal 1 sampai *n−3* dijawab di **prasasti mana pun** (prasasti yang disentuh lebih dulu menampilkan *soal berikutnya*, jadi siswa bebas memilih rute sementara server tetap menerima soal berurutan). Prasasti yang terjawab benar menyala hijau. Setelah semua soal prasasti benar, **gerbang Puncak Candi** terbuka. Tiga soal terakhir dijawab saat melawan **Penjaga Candi**.
+
+**Titik aman:** masuk wilayah baru menjadi titik muncul bila jatuh ke laut; di Puncak Candi titik muncul berada di depan Penjaga.
+
+### 4.3 Energi, Skill, Monster, dan Teman (Pulau Arka)
+
+**Energi (0–5)**, digambar sebagai bunga kawung (4 kelopak + inti): +1 tiap jawaban benar, +1 tiap menang duel monster (paling cepat sekali per 15 detik).
+
+| Skill | Ikon | Tombol | Energi | Efek |
+|---|---|---|---|---|
+| Obor | api | Q | 1 | Saat panel soal terbuka: server mencoret satu jawaban salah (sekali per soal) |
+| Tameng | perisai | 1 | 1 | Menahan satu monster kiriman teman (khusus kelas live) |
+| Semangat | petir | 2 | 2 | Jawaban benar berikutnya poin ×2 (XP ×2 di Mode Latihan) |
+| Kirim Monster | taring | 3 | 2 | Menyerang teman (khusus kelas live, lihat di bawah) |
+
+**Monster liar (Buto):** 8 monster berkeliaran di Hutan Gerilya dan Pesisir Benteng. Mereka mulai mengejar setelah pemain menjawab minimal satu soal, dan pemain yang berlari masih bisa kabur (monster 3,6 m/dtk, pemain 6 m/dtk). Tertangkap → **duel**: monster mengulang soal yang *sudah pernah dijawab benar* (latihan mengingat kembali). Menang: monster kabur, +10 XP, +1 koin, energi. Kalah: hati berkurang (3 hati); hati habis → kembali ke titik aman. **Poin kelas tidak berubah** oleh monster liar.
+
+**Teman terlihat:** posisi siswa ikut terkirim lewat polling ±3 detik, jadi teman sekelas tampil berlari di pulau (maks. 4/8/12 karakter terdekat sesuai tier kualitas) dan sebagai titik di peta kelas monitor guru.
+
+**Kirim Monster (serangan dua arah):**
+- Hanya ke teman yang **poinnya lebih tinggi**, belum finis, dan sudah menjawab ≥ 1 soal; yang tertinggal bisa mengejar, siswa yang lemah tidak jadi sasaran.
+- Target melihat monster mengelilingi karakternya dan punya **10 detik** (server 12 detik sejak serangan terlihat) untuk menjawab benar satu soal lama miliknya.
+- Benar → tertangkis. Salah atau waktu habis → **40 poin** (atau sisa poinnya) pindah ke penyerang. Tameng aktif → serangan langsung tertahan.
+- Jeda 20 detik antarserangan per siswa; satu target hanya bisa dikejar satu monster sekaligus.
+- Guru dapat mematikan serangan antar siswa dengan sakelar di monitor (lobi maupun saat berjalan).
+
+### 4.4 Lembah Pahlawan (petualangan klasik)
 Jumlah soal kuis 8–12. Soal dipetakan berurutan ke tantangan (`IDX` di `src/lib/paket.ts`):
 
 | Urutan | Tantangan | Mekanik | Benar | Salah |

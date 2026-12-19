@@ -16,7 +16,12 @@ Prioritas: **P0** wajib untuk dikumpulkan · **P1** sangat menambah nilai · **P
 - [x] Siswa: gabung PIN, berangkat bersama, poin & peringkat di HUD, hasil kelas.
 - [x] Uji browser end-to-end 1 guru + 2 siswa.
 
-## Hari 2 — Jumat 19 Des: Deploy & uji nyata
+## Hari 2 — Jumat 19 Des: Pulau Arka, deploy & uji nyata
+
+- [x] Pulau Arka: peta besar 5 wilayah, 9 prasasti bebas rute, gerbang Puncak Candi, Penjaga Candi, peta mini.
+- [x] Monster liar (duel soal lama), hati, energi kawung, skill Obor/Tameng/Semangat/Kirim Monster.
+- [x] Migrasi 0003 (energi, skill, duel, serangan, posisi) diuji di Postgres lokal lalu diterapkan ke Supabase.
+- [x] Teman terlihat di pulau; tangkis monster; monitor guru: peta kelas, kabar serangan, sakelar serangan.
 
 - [ ] **P0** Matikan *Confirm email* di Supabase; deploy ke Vercel dengan dua env var.
 - [ ] **P0** Uji dengan 3–5 perangkat sungguhan (laptop guru + HP/laptop siswa) di jaringan yang sama.
@@ -46,10 +51,10 @@ Prioritas: **P0** wajib untuk dikumpulkan · **P1** sangat menambah nilai · **P
 | 21.00–23.59 | Cadangan waktu. Jangan push kode baru. |
 
 **Naskah video (±4 menit):**
-1. 0:00–0:30 — Masalah: guru menghabiskan waktu menyusun, mengoreksi, dan merekap kuis; siswa cepat bosan. ArkaQuest = kuis kelas sebagai petualangan Lembah Pahlawan.
+1. 0:00–0:30 — Masalah: guru menghabiskan waktu menyusun, mengoreksi, dan merekap kuis; siswa cepat bosan. ArkaQuest = kuis kelas sebagai petualangan di Pulau Arka.
 2. 0:30–1:15 — Guru: masuk, tulis kuis (atau mulai dari contoh), buka kelas → PIN di proyektor.
-3. 1:15–2:30 — Siswa bergabung dari 2–3 perangkat; guru menekan Mulai; gameplay: prasasti, Simpang Tiga, jembatan, Penjaga Candi; benar vs salah.
-4. 2:30–3:20 — Monitor guru: peringkat berubah live, progres per siswa, statistik per soal menunjukkan soal yang paling sering salah; Akhiri → podium → Unduh CSV.
+3. 1:15–2:30 — Siswa bergabung dari 2–3 perangkat; guru menekan Mulai; gameplay Pulau Arka: prasasti, duel monster, Obor, kirim monster ke teman & tangkis, Penjaga Candi.
+4. 2:30–3:20 — Monitor guru: peringkat berubah live, peta kelas, kabar serangan, statistik per soal menunjukkan soal yang paling sering salah; Akhiri → podium → Unduh CSV.
 5. 3:20–4:00 — Arsitektur singkat: kunci jawaban & poin hanya di server, polling tanpa Realtime, 100 % gratis, Mode Latihan sebagai cadangan.
 
 ## Setelah Pengumpulan (24–30 Des)

@@ -99,8 +99,11 @@ interface Penilai {
 | Tantangan | `gate1Open`, `pathSolved`, `bridgeRow`, `gate2Open`, `guardian{active,hp,max,defeated}`, diturunkan dari `solved` lewat `progres()` |
 | Kelas | `mode`, `kelas{pin,judul,status,mulai,selesai,score,rank,total,top}`, `hasilKelas` |
 | Latihan | `profile` (XP, koin, pencapaian), `laporan` |
+| Pulau Arka | `prasastiLit[]`, `candiOpen`, `region`, `energi`, `tameng`, `semangat`, `hati`, `duel`, `serangan`, `teman[]`, `targets[]`, `seranganAktif`, `pilihTarget`, `monsterKO{}` |
 
-Aksi penting: `init`, `enterWorld`, `masukPortal` (menahan siswa sebelum guru menekan Mulai), `terapkanStatus` (hasil polling: perbarui poin/peringkat, berangkat bersama saat Mulai, tampilkan hasil saat kelas berakhir), `answerQuiz`, `stepPath`, `stepBridge`, `continueQuiz`.
+Aksi penting: `init`, `enterWorld`, `masukPortal` (menahan siswa sebelum guru menekan Mulai), `terapkanStatus` (hasil polling: perbarui poin/peringkat, berangkat bersama saat Mulai, tampilkan hasil saat kelas berakhir), `answerQuiz`, `stepPath`, `stepBridge`, `continueQuiz`. Pulau Arka: `pakaiSkill` (lewat `Penilai.skill`), `mulaiDuel` / `jawabDuel` / `tutupDuel` (lewat `Penilai.duel`), `kirimKe` & `tangkis` (lewat `lib/kelas.ts`, hanya kelas live). Bagian khusus polling Pulau Arka diterapkan oleh `terapkanPulau` (energi dari server, teman, target, monster masuk, kabar serangan).
+
+**Data per frame vs data React:** posisi pemain ditulis Player ke `playerPos` (three.js, untuk komponen 3D) dan `posisiPemain` (`lib/posisi.ts`, objek biasa untuk peta mini & polling). Monster liar menyimpan posisinya di `ref` masing-masing; store hanya menerima kejadian ("monster menangkap pemain").
 
 ### 4.3 Siklus hidup kelas
 

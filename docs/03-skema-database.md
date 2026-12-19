@@ -71,7 +71,30 @@ Semua fungsi: `security definer`, `set search_path = ''`, `grant execute` ekspli
 | `reach_finish` | `p_token` | `{rank, bonus, score}`; idempoten |
 | `ping` | — | untuk keepalive GitHub Actions |
 
-**Migrasi 0002 (`0002_game_mode.sql`):** kolom `rooms.game_mode` (`petualangan` bawaan) dan RPC guru `set_room_mode(p_room_id, p_game_mode)` selama lobi; `get_room_state` ikut mengirim `room.game_mode`. Aturan soal dan poin tidak berubah. Fitur mode di klien masih dalam pengerjaan.
+**Migrasi 0002 (`0002_game_mode.sql`):** kolom `rooms.game_mode` (`petualangan` bawaan) dan RPC guru `set_room_mode(p_room_id, p_game_mode)` selama lobi; `get_room_state` ikut mengirim `room.game_mode`. Mode `petualangan` = Pulau Arka.
+
+**Migrasi 0003 (`0003_pulau_skill.sql`): energi, skill, monster, serangan antar siswa**
+
+- `rooms.attacks_enabled` (sakelar guru), `room_players.energy` (0–5), `shield`, `boost`, `torch_idx`, `duel_at`, `attack_at`, `pos_x`, `pos_z`.
+- Tabel `attacks` (`attacker_id`, `target_id`, `idx` soal lama milik target, `status` pending/blocked/hit/shielded/fizzled, `points`, `seen_at`, `resolved_at`). RLS aktif tanpa policy.
+
+| RPC (siswa, token) | Masukan | Keluaran / aturan |
+|---|---|---|
+| `poll_room` | `p_token`, `p_x`, `p_z` | Pengganti `get_room_state`: + `me.energy/shield/boost`, `room.attacks_enabled`, `players[].character/x/z/busy`, `incoming` (monster yang mengincar saya: soal lama dalam urutan tampilan saya, `expires_at`), `news` (hasil serangan 30 detik terakhir yang melibatkan saya). Menyimpan posisi & menyelesaikan serangan kedaluwarsa. |
+| `submit_answer` | sama | + `energy` (+1 bila benar), `boosted` (Semangat: poin ×2 lalu padam) |
+| `use_skill` | `p_skill` = `obor` / `tameng` / `semangat` | Biaya 1 / 1 / 2. Obor: `hapus` = indeks tampilan satu pilihan salah di soal yang sedang dikerjakan, sekali per soal. |
+| `duel_monster` | `p_idx` (soal yang sudah benar), `p_choice` | `{correct, energy, kunci}`; benar → energi +1 paling cepat sekali per 15 detik. Poin tidak berubah. |
+| `send_monster` | `p_target` | Syarat: kelas berjalan, serangan aktif, energi ≥ 2, jeda 20 detik, target poinnya lebih tinggi, belum finis, solved ≥ 1, tidak sedang diserang. Tameng target → `shielded`. |
+| `defend_attack` | `p_attack_id`, `p_choice` | Benar dalam 12 detik sejak terlihat → `blocked`; selain itu → `hit` (40 poin atau sisa poin target pindah ke penyerang). |
+| `set_room_attacks` (guru) | `p_room_id`, `p_enabled` | Sakelar serangan antar siswa. |
+
+`room_monitor` ikut mengirim `players[].energy/x/z` dan `attacks[]` (12 terakhir) untuk peta kelas & kabar serangan.
+
+**Aturan waktu serangan:** terlihat target > 12 detik dan belum ditangkis → `hit`; tidak pernah terlihat 20 detik (target menutup tab) → `fizzled`. Diselesaikan oleh `resolve_attacks` pada polling berikutnya (siswa mana pun atau monitor guru), dengan *advisory lock* per room supaya hanya satu transaksi yang menyelesaikan.
+
+**Urutan kunci (cegah deadlock):** baris `attacks` selalu dikunci sebelum baris `room_players` (`player_id_from_token` mengambil id tanpa mengunci).
+
+Kode error baru: `ENERGY_LOW`, `SKILL_INVALID`, `SKILL_ACTIVE`, `ATTACKS_OFF`, `ATTACK_INVALID`, `TARGET_BUSY`, `ATTACK_GONE`.
 
 Kode error: `ROOM_NOT_FOUND`, `ROOM_LOCKED`, `ROOM_FULL`, `ROOM_NOT_PLAYING`, `ROOM_NOT_STARTABLE`, `NICKNAME_INVALID`, `NICKNAME_TAKEN`, `INVALID_TOKEN`, `PLAYER_KICKED`, `PLAYER_NOT_FOUND`, `QUESTION_OUT_OF_ORDER`, `QUESTION_NOT_OPEN`, `CHOICE_INVALID`, `COOLDOWN`, `QUESTIONS_INCOMPLETE`, `QUIZ_NOT_FOUND`, `QUIZ_SIZE`, `HOST_AUTH_REQUIRED`.
 
@@ -81,7 +104,8 @@ Room yang `ends_at`-nya lewat ditutup otomatis (`close_if_expired`) saat RPC ber
 
 | Jalur | Mekanisme | Beban |
 |---|---|---|
-| Status kelas siswa | `get_room_state` tiap 3 dtk | ±10 permintaan/dtk |
+| Status kelas siswa | `poll_room` tiap 3 dtk (dengan posisi) | ±10 permintaan/dtk, 1 UPDATE baris siswa per permintaan |
+| Skill, duel, serangan | `use_skill`, `duel_monster`, `send_monster`, `defend_attack` per kejadian | < 1 permintaan/dtk |
 | Monitor guru | `room_monitor` tiap 3 dtk | ±0,3 permintaan/dtk |
 | Soal & jawaban | `get_question`, `submit_answer` per kejadian | rata-rata < 2 permintaan/dtk |
 | Realtime | tidak dipakai | **0 pesan** |
@@ -108,5 +132,6 @@ Skenario SQL yang lolos uji (Postgres lokal, guru + guru lain + 2 siswa):
 - Jawab: jeda 2 detik setelah salah; percobaan ke-2 mendapat 50 %; streak menambah bonus; `reveal` muncul setelah 2 kali salah.
 - Finis: ditolak bila soal belum lengkap; urutan & bonus benar; finis ganda tidak menambah bonus.
 - Kick: siswa yang dikeluarkan tidak bisa membaca state; kelas selesai otomatis bila semua sisa siswa sudah finis.
+- **0003 (1 guru + 3 siswa):** energi bertambah saat benar; skill ditolak bila energi kurang (`ENERGY_LOW`) atau masih aktif (`SKILL_ACTIVE`); Obor selalu menunjuk pilihan salah dan sekali per soal; duel memberi energi sekali per 15 detik dan menolak soal yang belum dijawab; serangan ke tameng → `shielded`; ke poin lebih rendah → `ATTACK_INVALID`; target ganda → `TARGET_BUSY`; tangkis salah → 40 poin pindah; tangkis benar → `blocked`; terlihat > 12 detik → `hit` lewat polling; tak terlihat 20 detik → `fizzled`; Semangat → poin ×2; sakelar guru → `ATTACKS_OFF`; `anon` tidak bisa memanggil helper (`attack_hit`, `resolve_attacks`) atau membaca tabel `attacks`.
 
 Uji browser end-to-end (Playwright, 1 guru + 2 siswa): guru membuat kuis dari contoh, membuka kelas, siswa bergabung dengan PIN, portal tertahan sebelum Mulai, kedua siswa berangkat bersama, monitor menampilkan peringkat/progres/statistik, siswa pertama finis dengan bonus 300, guru mengakhiri kelas, siswa kedua melihat "Kelas berakhir", podium dan CSV terunduh. Tanpa error konsol.

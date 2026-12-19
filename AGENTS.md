@@ -4,7 +4,7 @@ Baca file ini **sebelum** mengubah apa pun. File ini merangkum keputusan yang su
 
 ## 1. Konteks Proyek
 
-- **ArkaQuest** (package `project-arsa`): kuis kelas yang dimainkan sebagai petualangan 3D. **Guru** menulis kuis, membuka kelas dengan PIN, dan memantau poin seluruh siswa secara live di layar proyektor (monitor). **Siswa** bergabung dengan PIN tanpa akun dan menjawab soal sebagai tantangan di dunia **Lembah Pahlawan**. Ada juga **Mode Latihan** tanpa server.
+- **ArkaQuest** (package `project-arsa`): kuis kelas yang dimainkan sebagai petualangan 3D. **Guru** menulis kuis, membuka kelas dengan PIN, dan memantau poin seluruh siswa secara live di layar proyektor (monitor). **Siswa** bergabung dengan PIN tanpa akun dan menjawab soal sebagai tantangan di dunia terbuka **Pulau Arka** (prasasti, monster liar, skill, serangan antar teman, Penjaga Candi). **Lembah Pahlawan** tetap ada sebagai petualangan klasik. Ada juga **Mode Latihan** tanpa server.
 - Dibuat untuk **PADECO 2026, Cabang Vibe Coding**. Tema: *"Generasi Berkarakter, Wujudkan Semangat Lewat Karya Digital"* (studi kasus Pahlawan) + tema proyek **Produktivitas** (efisiensi kerja guru: kuis sekali tulis, penilaian & rekap otomatis, monitor live).
 - **Tenggat pengumpulan: 23 Des 2026, 23.59 WIB.** Code freeze 23 Des 18.00 WIB. Setelah itu **jangan push fitur ke branch yang dinilai**.
 - Bahasa UI, komentar kode, dan dokumen: **Bahasa Indonesia**. Nama variabel/fungsi boleh Inggris atau Indonesia, konsisten per modul.
@@ -16,7 +16,7 @@ Baca file ini **sebelum** mengubah apa pun. File ini merangkum keputusan yang su
 3. **Kunci jawaban tidak pernah dikirim ke browser siswa di kelas live.** Siswa mendapat soal hanya dari RPC `get_question` (tanpa `correct_index`, urutan pilihan diacak per siswa). Jawaban benar baru ditunjukkan setelah benar atau 2 kali salah. Di Mode Latihan (`PenilaiLatihan`) kunci memang ada di klien; itu diterima karena tanpa skor resmi.
 4. **Poin hanya diubah oleh server.** Semua perubahan permainan kelas lewat RPC `SECURITY DEFINER` di `supabase/migrations/`. Jangan menambah policy `INSERT/UPDATE` untuk klien dan jangan menghitung poin resmi di klien.
 5. **Siswa tidak memakai Supabase Auth.** Login anonim Supabase dibatasi 30/jam per IP (satu kelas = satu IP). Siswa memakai *player token* dari `join_room`, disimpan di `localStorage` (`arka:kelas`); DB hanya menyimpan hash SHA-256. Guru memakai email + kata sandi.
-6. **Hemat kuota Realtime: tidak dipakai sama sekali.** Status kelas, poin, peringkat, dan monitor guru lewat **polling HTTP** (`get_room_state` / `room_monitor`, ±3 detik). Jangan memakai Presence, Broadcast, atau Postgres Changes tanpa persetujuan.
+6. **Hemat kuota Realtime: tidak dipakai sama sekali.** Status kelas, poin, peringkat, posisi teman, serangan monster, dan monitor guru lewat **polling HTTP** (`poll_room` / `room_monitor`, ±3 detik). Jangan memakai Presence, Broadcast, atau Postgres Changes tanpa persetujuan.
 7. **Orisinalitas.** Semua kode ditulis selama 17–23 Des 2026; jangan menyalin kode proyek lain. Aset pihak ketiga hanya yang berlisensi bebas (CC0) **dan** wajib dicatat di `README.md` + `public/models/characters/CREDITS.md`.
 8. **Desktop dulu, HP tetap jalan.** Target utama laptop sekolah; HP harus tetap bisa dimainkan (joystick virtual, tier kualitas `low`).
 
@@ -26,14 +26,17 @@ Baca file ini **sebelum** mengubah apa pun. File ini merangkum keputusan yang su
 src/app/                 page.tsx (menu: gabung PIN + Mode Latihan) · petualangan/ (dunia 3D)
                          guru/ (Ruang Guru) · guru/kelas?id= (monitor) · guru/latihan (paket latihan lokal)
 src/components/Adventure.tsx   memuat dunia, polling status kelas, keyboard global
-src/components/canvas/   GameScene, Player, Character, Terrain, Environment, Interactives
-src/components/ui/       HUD, Panels (soal/dialog), Overlays (mulai, jeda, hasil), MainMenu, Icon, BatikPattern
+src/components/canvas/   GameScene, Player, Character, Terrain, Environment, Interactives,
+                         PulauProps (prasasti, kota, benteng), Monsters (Buto liar & kiriman), Teman
+src/components/ui/       HUD, Panels (soal/dialog), Overlays (mulai, jeda, hasil), MainMenu, Icon, BatikPattern,
+                         Skill (energi kawung, skill, hati, duel, tangkis, target), PetaMini, PetaPulau
 src/components/guru/     RuangGuru (login, kuis, buka kelas), MonitorKelas, LatihanGuru
 src/store/useGameStore   Zustand: fase, dunia, soal, progres tantangan, kuis aktif, info kelas
 src/lib/penilai.ts       Penilai: PenilaiLatihan (lokal) | PenilaiKelas (RPC) — store tidak tahu bedanya
 src/lib/paket.ts         format teks kuis, paket bawaan, pemetaan soal → tantangan (IDX)
 src/lib/kelas.ts · guru.ts · supabase.ts   akses Supabase (siswa / guru / klien + pesan galat)
-src/lib/world/worlds.ts  definisi dunia (data, bukan file model)
+src/lib/world/worlds.ts  definisi dunia (data, bukan file model): ALUN_ALUN, LEMBAH, PULAU, prasasti, monster
+src/lib/posisi.ts        posisi pemain per frame untuk peta mini & polling (tanpa three.js)
 src/lib/audio.ts         bunyi gamelan disintesis Web Audio (tanpa file audio)
 supabase/migrations/     skema + RLS + RPC (sumber kebenaran aturan main)
 public/models/characters KayKit CC0, dioptimasi
@@ -41,7 +44,7 @@ public/models/characters KayKit CC0, dioptimasi
 
 - Komponen 3D **tidak boleh** memanggil Supabase. Semua akses jaringan lewat `Penilai` / `lib/kelas.ts` dari store atau `Adventure.tsx`.
 - Menukar `PenilaiLatihan` ↔ `PenilaiKelas` tidak boleh mengubah komponen di `components/canvas/`.
-- Pemetaan soal ke tantangan (`IDX` di `lib/paket.ts`): Gerbang Keberanian = soal 0, Simpang Tiga = 1, Jembatan = 2 dan 3, Gerbang Kejujuran = 4, Penjaga Candi = 5 sampai akhir. Soal dikerjakan **berurutan**; server menolak soal yang belum terbuka.
+- Pemetaan soal ke tantangan: **Pulau Arka** = soal 0 … n−4 di prasasti mana pun (prasasti membuka *soal berikutnya*), tiga terakhir melawan Penjaga Candi (`penjagaMulai` di store). **Lembah Pahlawan** (`IDX` di `lib/paket.ts`): Gerbang Keberanian = 0, Simpang Tiga = 1, Jembatan = 2 dan 3, Gerbang Kejujuran = 4, Penjaga Candi = 5 sampai akhir. Soal dikerjakan **berurutan**; server menolak soal yang belum terbuka.
 
 ## 4. Konvensi Kode 3D (React Three Fiber)
 
@@ -76,6 +79,7 @@ public/models/characters KayKit CC0, dioptimasi
 - Bonus finis (`reach_finish`): 300 / 200 / 100 untuk tiga pertama, lalu 50.
 - Mode Latihan memakai XP (30 / 15 / 5 per soal), bukan poin kelas, dan menyimpan laporan belajar di perangkat.
 - **Konstanta jeda salah di klien (`JEDA_SALAH_MS`) harus sama dengan `cooldown_until` di SQL.**
+- Pulau Arka (migrasi 0003, detail `docs/02-gdd.md` §4.3): energi 0–5 (+1 benar, +1 menang duel, sekali per 15 detik); Obor 1 / Tameng 1 / Semangat 2 (poin ×2) / Kirim Monster 2. Serangan hanya ke teman berpoin lebih tinggi; tangkis 12 detik di server (10 detik di layar); gagal → 40 poin pindah. Guru bisa mematikan serangan. Monster liar tidak pernah mengubah poin kelas. Biaya skill di klien (`BIAYA` di `lib/penilai.ts`) harus sama dengan SQL.
 
 ## 7. Database
 
