@@ -249,6 +249,19 @@ function pohonPulau(): Vec3[] {
   return hasil;
 }
 
+/** Monster liar: berkeliaran di sekitar sarangnya, mengejar pemain yang mendekat. */
+export type MonsterLiar = { id: string; pos: Vec3; warna: string };
+export const MONSTER_PULAU: MonsterLiar[] = [
+  { id: "buto-0", pos: [-34, 0, -12], warna: "#7B2D8E" },
+  { id: "buto-1", pos: [-60, 0, -30], warna: "#9B2226" },
+  { id: "buto-2", pos: [-78, 0, 18], warna: "#7B2D8E" },
+  { id: "buto-3", pos: [-40, 0, 22], warna: "#2D6A4F" },
+  { id: "buto-4", pos: [-62, 0, 36], warna: "#9B2226" },
+  { id: "buto-5", pos: [-28, 0, 66], warna: "#1D6E8C" },
+  { id: "buto-6", pos: [24, 0, 58], warna: "#1D6E8C" },
+  { id: "buto-7", pos: [52, 0, 72], warna: "#7B2D8E" },
+];
+
 export const PULAU: World = {
   id: "pulau-arka",
   nama: "Pulau Arka",

@@ -60,7 +60,7 @@ export function Player({ world }: { world: World }) {
     jumpHeld: false,
     yaw: Math.PI,
     oneShotUntil: 0,
-    seen: { respawn: useGameStore.getState().respawnSeq, attack: 0, guardianAttack: 0, cheer: 0 },
+    seen: { respawn: useGameStore.getState().respawnSeq, attack: 0, guardianAttack: 0, cheer: 0, kena: 0 },
     lastCheckpoint: "",
     portalWarned: "",
   });
@@ -74,7 +74,7 @@ export function Player({ world }: { world: World }) {
     controller.current = c;
     orbit.yaw = 0;
     const fx = useGameStore.getState().fx;
-    st.current.seen = { ...st.current.seen, attack: fx.attack, guardianAttack: fx.guardianAttack, cheer: fx.cheer };
+    st.current.seen = { ...st.current.seen, attack: fx.attack, guardianAttack: fx.guardianAttack, cheer: fx.cheer, kena: fx.kena };
     return () => {
       physics.removeCharacterController(c);
       controller.current = null;
@@ -109,6 +109,11 @@ export function Player({ world }: { world: World }) {
       anim.current = "Hit_A";
       p.oneShotUntil = now + 0.8;
     }
+    if (s.fx.kena !== p.seen.kena) {
+      p.seen.kena = s.fx.kena; // kalah duel / terkena monster teman
+      anim.current = "Hit_A";
+      p.oneShotUntil = now + 0.8;
+    }
     if (s.fx.cheer !== p.seen.cheer) {
       p.seen.cheer = s.fx.cheer;
       anim.current = "Cheer";
@@ -116,7 +121,7 @@ export function Player({ world }: { world: World }) {
     }
 
     // --- 2. Input relatif kamera ---
-    const locked = s.phase !== "playing" || !!s.dialog || !!s.quiz || s.guardian.active;
+    const locked = s.phase !== "playing" || !!s.dialog || !!s.quiz || !!s.duel || !!s.serangan || s.guardian.active;
     const keys = getKeys();
     let ix = s.input.x + (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
     let iy = s.input.y + (keys.forward ? 1 : 0) - (keys.back ? 1 : 0);

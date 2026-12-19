@@ -45,3 +45,34 @@ export async function gabungKelas(pin: string, nama: string, character: Characte
 export function statusRoom(token: string) {
   return rpc<StatusRoom>("get_room_state", { p_token: token });
 }
+
+// ---------------------------------------------------------------------------
+// Pulau Arka (migrasi 0003): polling dengan posisi, energi, dan serangan monster.
+// ---------------------------------------------------------------------------
+
+export type TemanPulau = PemainPeringkat & { character: string; x: number | null; z: number | null; busy: boolean };
+export type KabarSerangan = { id: number; status: "blocked" | "hit" | "shielded" | "fizzled"; points: number; attacker: string; target: string; mine: boolean };
+export type SeranganMasuk = { id: number; from: string; expires_at: string; prompt: string; choices: string[] };
+
+export type StatusPulau = Omit<StatusRoom, "players" | "me" | "room"> & {
+  room: StatusRoom["room"] & { attacks_enabled: boolean };
+  me: StatusRoom["me"] & { energy: number; shield: boolean; boost: boolean; attack_ready_at: string | null };
+  players: TemanPulau[];
+  incoming: SeranganMasuk | null;
+  news: KabarSerangan[];
+};
+
+/** Satu panggilan polling (±3 detik). x/z = posisi pemain di Pulau Arka, null bila di tempat lain. */
+export function pollRoom(token: string, x: number | null, z: number | null) {
+  return rpc<StatusPulau>("poll_room", { p_token: token, p_x: x, p_z: z });
+}
+
+/** Kirim monster ke teman yang poinnya lebih tinggi (server memeriksa semua syarat). */
+export function kirimMonster(token: string, target: string) {
+  return rpc<{ id: number; status: "pending" | "shielded"; energy: number }>("send_monster", { p_token: token, p_target: target });
+}
+
+/** Tangkis monster dengan menjawab soal lama. */
+export function tangkisMonster(token: string, attackId: number, choice: number) {
+  return rpc<{ blocked: boolean; points: number; kunci: number }>("defend_attack", { p_token: token, p_attack_id: attackId, p_choice: choice });
+}

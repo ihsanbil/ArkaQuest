@@ -9,11 +9,11 @@
 import { create } from "zustand";
 import { suara } from "@/lib/audio";
 import type { CharacterId } from "@/lib/characters";
-import type { SesiKelas, StatusRoom } from "@/lib/kelas";
+import { type SesiKelas, type StatusPulau, type StatusRoom, kirimMonster, tangkisMonster } from "@/lib/kelas";
 import { type Laporan, daftarLaporan, namaPemain } from "@/lib/laporan";
 import { type GameMode, infoMode } from "@/lib/mode";
 import { IDX, paketAktif } from "@/lib/paket";
-import { type HasilFinis, type Penilai, PenilaiKelas, PenilaiLatihan, type SoalTampil } from "@/lib/penilai";
+import { BIAYA, type HasilFinis, type Penilai, PenilaiKelas, PenilaiLatihan, type Skill, type SoalTampil } from "@/lib/penilai";
 import { type AchievementId, type Profile, loadProfile, saveProfile, xpForAnswer } from "@/lib/progress";
 import { pesanGalat } from "@/lib/supabase";
 import { BRIDGE, REGIONS, WORLDS, type RegionId, type Vec3, type WorldId } from "@/lib/world/worlds";
@@ -33,7 +33,32 @@ export type Quiz = {
   /** Indeks jawaban benar bila sudah boleh ditunjukkan (benar, atau setelah 2 kali salah). */
   kunci: number | null;
   fakta: string;
+  /** Pilihan yang dicoret skill Obor (indeks tampilan). */
+  coret: number[];
 };
+
+/** Duel dengan monster liar: mengulang soal ke-idx yang sudah pernah dijawab benar. */
+export type Duel = { monsterId: string; idx: number; picked: number | null; result: "correct" | "wrong" | null; kunci: number | null };
+
+/** Monster kiriman teman yang sedang mengincar pemain (kelas live). */
+export type Serangan = {
+  id: number;
+  dari: string;
+  /** Batas waktu menangkis (ms jam lokal). */
+  berakhir: number;
+  prompt: string;
+  choices: string[];
+  picked: number | null;
+  hasil: "blocked" | "hit" | null;
+  kunci: number | null;
+};
+
+/** Teman sekelas yang terlihat di Pulau Arka. */
+export type Teman = { id: string; nickname: string; character: string; score: number; x: number; z: number; busy: boolean };
+/** Calon target Kirim Monster (poin lebih tinggi dari saya). */
+export type Target = { id: string; nickname: string; score: number; busy: boolean };
+
+export const HATI_MAKS = 3;
 
 /** Info kelas live untuk HUD (hanya di mode kelas). */
 export type KelasInfo = {
@@ -157,7 +182,23 @@ type GameState = {
   fact: string | null;
   toast: string | null;
   /** Penghitung efek: komponen 3D membandingkannya per frame tanpa re-render. */
-  fx: { hit: number; attack: number; guardianHit: number; guardianAttack: number; cheer: number };
+  fx: { hit: number; attack: number; guardianHit: number; guardianAttack: number; cheer: number; kena: number };
+
+  // --- Pulau Arka: energi, skill, monster, teman ---
+  energi: number;
+  tameng: boolean;
+  semangat: boolean;
+  hati: number;
+  duel: Duel | null;
+  serangan: Serangan | null;
+  teman: Teman[];
+  targets: Target[];
+  /** Guru mengizinkan serangan antar siswa. */
+  seranganAktif: boolean;
+  /** Daftar target Kirim Monster sedang terbuka. */
+  pilihTarget: boolean;
+  /** Monster liar yang sedang kabur/tidur sampai waktu ini (ms). */
+  monsterKO: Record<string, number>;
   /** Ditulis joystick layar sentuh, dibaca Player di useFrame. */
   input: { x: number; y: number; jump: boolean };
   newAchievements: AchievementId[];
@@ -185,6 +226,14 @@ type GameState = {
   stepPath(index: number): void;
   stepBridge(row: number, col: number): void;
   setRegion(region: RegionId | null): void;
+  pakaiSkill(s: Skill | "monster"): Promise<void>;
+  kirimKe(targetId: string): Promise<void>;
+  batalPilih(): void;
+  /** Monster liar menangkap pemain. Mengembalikan true bila duel dimulai. */
+  mulaiDuel(monsterId: string): boolean;
+  jawabDuel(choice: number): Promise<void>;
+  tutupDuel(): void;
+  tangkis(choice: number): Promise<void>;
   collectCoin(id: string): void;
   reachCheckpoint(name: string): void;
   fellOff(): void;
@@ -199,6 +248,11 @@ let penilai: Penilai = new PenilaiLatihan(paketAktif.snapshot());
 let sesi: SesiKelas | null = null;
 /** Progres siswa menurut server (untuk melanjutkan setelah refresh di tengah kelas). */
 let solvedServer = 0;
+/** Kabar serangan yang sudah diberitahukan (agar toast tidak berulang tiap polling). */
+const kabarTerlihat = new Set<number>();
+/** Serangan yang sudah dijawab di perangkat ini (menunggu server menutupnya). */
+const seranganDijawab = new Set<number>();
+let skillSibuk = false;
 
 /**
  * Indeks soal pertama yang dijawab saat melawan Penjaga Candi.
@@ -242,6 +296,10 @@ const freshQuest = (jumlah: number, world: WorldId) => {
     prasastiLit: [] as string[],
     candiOpen: p.candiOpen,
     region: null as RegionId | null,
+    hati: HATI_MAKS,
+    duel: null as Duel | null,
+    pilihTarget: false,
+    monsterKO: {} as Record<string, number>,
     guardian: { active: false, hp: p.guardianHp, max: p.guardianMax, defeated: false },
     dialog: null,
     dialogAfter: null,
@@ -285,8 +343,9 @@ export const useGameStore = create<GameState>((set, get) => {
       const attempt = s.attempts[idx] + 1;
       const attempts = s.attempts.map((n, i) => (i === idx ? attempt : n));
       const kunci = h.kunci === null ? s.kunci : { ...s.kunci, [idx]: h.kunci };
+      set({ energi: h.energi, ...(h.correct ? { semangat: false } : {}) });
       if (h.correct) {
-        const xp = xpForAnswer(attempt);
+        const xp = xpForAnswer(attempt) * (h.berlipat ? 2 : 1); // Semangat: XP ×2 (poin kelas ×2 dihitung server)
         const profile = { ...s.profile, xp: s.profile.xp + xp };
         saveProfile(profile);
         const solved = idx + 1;
@@ -302,7 +361,7 @@ export const useGameStore = create<GameState>((set, get) => {
         });
         set((st) => ({ ...p, guardian: { ...st.guardian, hp: p.guardianHp } }));
         suara.benar();
-        get().showToast(h.points !== null ? `+${h.points} poin` : `+${xp} XP`);
+        get().showToast((h.points !== null ? `+${h.points} poin` : `+${xp} XP`) + (h.berlipat ? " (Semangat ×2)" : ""));
         ambilSoal(solved);
         ambilSoal(solved + 1);
       } else {
@@ -314,6 +373,46 @@ export const useGameStore = create<GameState>((set, get) => {
       set({ busy: false });
       get().showToast(pesanGalat(e));
       return null;
+    }
+  };
+
+  /**
+   * Bagian polling khusus Pulau Arka (poll_room): energi & skill dari server,
+   * teman di peta, target Kirim Monster, monster yang mengincar saya, dan kabar serangan.
+   */
+  const terapkanPulau = (st: StatusPulau, rank: number, keLokal: (iso: string | null) => number | null) => {
+    const me = st.me.player_id;
+    const teman: Teman[] = st.players
+      .filter((p) => p.id !== me && p.x !== null && p.z !== null)
+      .map((p) => ({ id: p.id, nickname: p.nickname, character: p.character, score: p.score, x: p.x!, z: p.z!, busy: p.busy }));
+    // Target sah: peringkat di atas saya, belum finis, sudah menjawab minimal satu soal (sama dengan syarat server).
+    const targets: Target[] = st.players
+      .slice(0, Math.max(0, rank - 1))
+      .filter((p) => p.score > st.me.score && p.finish_rank === null && p.solved > 0)
+      .map((p) => ({ id: p.id, nickname: p.nickname, score: p.score, busy: p.busy }));
+    set({ energi: st.me.energy, tameng: st.me.shield, semangat: st.me.boost, seranganAktif: st.room.attacks_enabled, teman, targets });
+
+    // Monster kiriman teman.
+    const s = get();
+    const inc = st.incoming;
+    if (inc && !seranganDijawab.has(inc.id) && s.serangan?.id !== inc.id && s.phase === "playing") {
+      // Tampilkan 10 detik; server memberi 12 detik sejak serangan terlihat (selisih untuk jeda jaringan).
+      const berakhir = (keLokal(inc.expires_at) ?? Date.now() + 12000) - 2000;
+      set({ serangan: { id: inc.id, dari: inc.from, berakhir, prompt: inc.prompt, choices: inc.choices, picked: null, hasil: null, kunci: null } });
+      suara.salah();
+    } else if (!inc && s.serangan && s.serangan.hasil === null) {
+      set({ serangan: null }); // waktu habis: hasilnya datang lewat kabar di bawah
+    }
+
+    for (const k of st.news) {
+      if (kabarTerlihat.has(k.id)) continue;
+      kabarTerlihat.add(k.id);
+      if (seranganDijawab.has(k.id) && !k.mine) continue; // sudah diberi tahu saat menangkis
+      const pesan = k.mine
+        ? { hit: `Monstermu mengenai ${k.target}: +${k.points} poin`, blocked: `${k.target} menangkis monstermu`, shielded: `Tameng ${k.target} menahan monstermu`, fizzled: `${k.target} tidak terlihat, monstermu kembali` }[k.status]
+        : { hit: `Monster ${k.attacker} mengenaimu: -${k.points} poin`, blocked: `Kamu menangkis monster ${k.attacker}`, shielded: `Tamengmu menahan monster ${k.attacker}`, fizzled: "" }[k.status];
+      if (pesan) get().showToast(pesan);
+      if (!k.mine && k.status === "hit") set((x) => ({ fx: { ...x.fx, kena: x.fx.kena + 1 } }));
     }
   };
 
@@ -378,8 +477,15 @@ export const useGameStore = create<GameState>((set, get) => {
     checkpoint: WORLDS["alun-alun"].spawn,
     respawnSeq: 0,
     toast: null,
-    fx: { hit: 0, attack: 0, guardianHit: 0, guardianAttack: 0, cheer: 0 },
+    fx: { hit: 0, attack: 0, guardianHit: 0, guardianAttack: 0, cheer: 0, kena: 0 },
     input: { x: 0, y: 0, jump: false },
+    energi: 0,
+    tameng: false,
+    semangat: false,
+    serangan: null,
+    teman: [],
+    targets: [],
+    seranganAktif: true,
 
     init(character, quality, sesiBaru) {
       sesi = sesiBaru;
@@ -407,6 +513,12 @@ export const useGameStore = create<GameState>((set, get) => {
         judul,
         jumlahSoal: jumlah,
         kelas: null,
+        energi: 0,
+        tameng: false,
+        semangat: false,
+        serangan: null,
+        teman: [],
+        targets: [],
         ...freshQuest(jumlah, "alun-alun"),
       });
     },
@@ -481,6 +593,7 @@ export const useGameStore = create<GameState>((set, get) => {
       }
       set({ kelas });
       solvedServer = st.me.solved;
+      if ("incoming" in st) terapkanPulau(st as StatusPulau, rank, keLokal);
 
       // Guru menekan Mulai → semua siswa di alun-alun berangkat bersama setelah hitung mundur.
       const s2 = get();
@@ -532,7 +645,7 @@ export const useGameStore = create<GameState>((set, get) => {
           ambilSoal(idx);
           return get().showToast("Prasasti sedang dibaca, coba sebentar lagi.");
         }
-        set({ quiz: { source, prasastiId, idx, picked: null, result: null, kunci: null, fakta: "" } });
+        set({ quiz: { source, prasastiId, idx, picked: null, result: null, kunci: null, fakta: "", coret: [] } });
         suara.gapura();
       };
       const near = s.nearInteract;
@@ -578,7 +691,7 @@ export const useGameStore = create<GameState>((set, get) => {
       if (after === "battle") {
         const s = get();
         ambilSoal(s.solved);
-        set({ guardian: { ...s.guardian, active: true }, quiz: { source: "penjaga", idx: s.solved, picked: null, result: null, kunci: null, fakta: "" } });
+        set({ guardian: { ...s.guardian, active: true }, quiz: { source: "penjaga", idx: s.solved, picked: null, result: null, kunci: null, fakta: "", coret: [] } });
         suara.mulai();
       }
     },
@@ -623,7 +736,7 @@ export const useGameStore = create<GameState>((set, get) => {
         return;
       }
       ambilSoal(s.solved);
-      set({ quiz: { source: "penjaga", idx: s.solved, picked: null, result: null, kunci: null, fakta: "" } });
+      set({ quiz: { source: "penjaga", idx: s.solved, picked: null, result: null, kunci: null, fakta: "", coret: [] } });
     },
 
     async stepPath(index) {
@@ -645,6 +758,131 @@ export const useGameStore = create<GameState>((set, get) => {
         showFact(h.fakta);
         if (row + 1 >= BRIDGE.rows.length) get().reachCheckpoint("seberang");
       } else set((st) => ({ bridgeFallen: [...st.bridgeFallen, `${row}-${col}`] }));
+    },
+
+    async pakaiSkill(sk) {
+      const s = get();
+      if (s.phase !== "playing" || skillSibuk) return;
+      if (s.world !== "pulau-arka") return get().showToast("Skill hanya bisa dipakai di Pulau Arka.");
+      if (sk === "monster") {
+        if (s.mode !== "kelas") return get().showToast("Kirim Monster hanya ada di kelas live, melawan teman sekelas.");
+        if (!s.seranganAktif) return get().showToast("Gurumu mematikan serangan antar teman.");
+        if (s.energi < BIAYA.monster) return get().showToast("Energi belum cukup.");
+        return set({ pilihTarget: !s.pilihTarget });
+      }
+      if (s.energi < BIAYA[sk]) return get().showToast("Energi belum cukup.");
+      let idx = s.solved;
+      if (sk === "obor") {
+        // Obor dipakai di panel soal prasasti / Penjaga yang sedang terbuka.
+        const q = s.quiz;
+        if (!q || q.result) return get().showToast("Pakai Obor saat membaca prasasti.");
+        if (q.coret.length) return get().showToast("Obor sudah dipakai di soal ini.");
+        idx = q.idx;
+      }
+      skillSibuk = true;
+      try {
+        const h = await penilai.skill(sk, idx);
+        set({ energi: h.energi, tameng: h.tameng, semangat: h.semangat });
+        const q = get().quiz;
+        if (sk === "obor" && h.hapus !== null && q) set({ quiz: { ...q, coret: [...q.coret, h.hapus] } });
+        suara.gapura();
+        get().showToast({ obor: "Obor menyingkirkan satu jawaban salah", tameng: "Tameng siap menahan satu monster", semangat: "Semangat: jawaban benar berikutnya ×2" }[sk]);
+      } catch (e) {
+        get().showToast(pesanGalat(e));
+      } finally {
+        skillSibuk = false;
+      }
+    },
+
+    async kirimKe(targetId) {
+      const s = get();
+      if (!sesi || skillSibuk) return;
+      const t = s.targets.find((x) => x.id === targetId);
+      skillSibuk = true;
+      try {
+        const r = await kirimMonster(sesi.token, targetId);
+        set({ energi: r.energy, pilihTarget: false });
+        suara.mulai();
+        get().showToast(r.status === "shielded" ? `Tameng ${t?.nickname ?? "temanmu"} menahan monstermu` : `Monster berlari ke ${t?.nickname ?? "temanmu"}`);
+        if (r.status === "shielded") kabarTerlihat.add(r.id);
+      } catch (e) {
+        get().showToast(pesanGalat(e));
+      } finally {
+        skillSibuk = false;
+      }
+    },
+
+    batalPilih() {
+      set({ pilihTarget: false });
+    },
+
+    mulaiDuel(monsterId) {
+      const s = get();
+      if (s.phase !== "playing" || s.duel || s.quiz || s.dialog || s.serangan || s.guardian.active || s.solved === 0) return false;
+      // Monster mengulang soal yang sudah pernah dijawab benar (latihan mengingat).
+      const pilihan = Array.from({ length: s.solved }, (_, i) => i);
+      const idx = pilihan[Math.floor(Math.random() * pilihan.length)];
+      ambilSoal(idx);
+      set({ duel: { monsterId, idx, picked: null, result: null, kunci: null } });
+      suara.salah();
+      return true;
+    },
+
+    async jawabDuel(choice) {
+      const d = get().duel;
+      if (!d || d.result || get().busy) return;
+      set({ duel: { ...d, picked: choice }, busy: true });
+      try {
+        const h = await penilai.duel(d.idx, choice);
+        const s = get();
+        set({ busy: false, energi: h.energi, duel: { ...d, picked: choice, result: h.correct ? "correct" : "wrong", kunci: h.kunci } });
+        if (h.correct) {
+          // Menang: monster kabur, dapat XP & koin. Poin kelas tidak berubah.
+          const profile = { ...s.profile, xp: s.profile.xp + 10, coins: s.profile.coins + 1 };
+          saveProfile(profile);
+          set((x) => ({ profile, run: { ...x.run, xp: x.run.xp + 10 }, fx: { ...x.fx, attack: x.fx.attack + 1 } }));
+          suara.benar();
+        } else {
+          set((x) => ({ hati: x.hati - 1, fx: { ...x.fx, kena: x.fx.kena + 1 } }));
+          suara.salah();
+        }
+      } catch (e) {
+        set({ busy: false, duel: { ...d, picked: null } });
+        get().showToast(pesanGalat(e));
+      }
+    },
+
+    tutupDuel() {
+      const s = get();
+      const d = s.duel;
+      if (!d || !d.result) return;
+      const menang = d.result === "correct";
+      // Monster yang kalah kabur 40 detik; yang menang mundur 5 detik supaya pemain sempat menjauh.
+      set({ duel: null, monsterKO: { ...s.monsterKO, [d.monsterId]: Date.now() + (menang ? 40000 : 5000) } });
+      if (menang) return get().showToast("Monster kabur: +10 XP, +1 koin");
+      if (s.hati <= 0) {
+        set((x) => ({ hati: HATI_MAKS, respawnSeq: x.respawnSeq + 1 }));
+        get().showToast("Kamu pingsan dan kembali ke titik aman. Poinmu tetap.");
+      }
+    },
+
+    async tangkis(choice) {
+      const sr = get().serangan;
+      if (!sr || sr.hasil || sr.picked !== null || !sesi) return;
+      set({ serangan: { ...sr, picked: choice } });
+      seranganDijawab.add(sr.id);
+      try {
+        const r = await tangkisMonster(sesi.token, sr.id, choice);
+        set({ serangan: { ...sr, picked: choice, hasil: r.blocked ? "blocked" : "hit", kunci: r.kunci } });
+        if (r.blocked) suara.benar();
+        else set((x) => ({ fx: { ...x.fx, kena: x.fx.kena + 1 } }));
+        get().showToast(r.blocked ? `Monster ${sr.dari} tertangkis` : `Monster ${sr.dari} mengenaimu: -${r.points} poin`);
+      } catch (e) {
+        get().showToast(pesanGalat(e));
+      }
+      setTimeout(() => {
+        if (get().serangan?.id === sr.id) set({ serangan: null });
+      }, 1800);
     },
 
     collectCoin(id) {

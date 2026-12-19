@@ -23,6 +23,15 @@ const PESAN: Record<string, string> = {
   QUIZ_SIZE: "Kuis harus berisi 8–12 soal.",
   QUIZ_NOT_FOUND: "Kuis tidak ditemukan.",
   ROOM_NOT_STARTABLE: "Kelas ini sudah dimulai atau sudah selesai.",
+  ENERGY_LOW: "Energi belum cukup.",
+  SKILL_ACTIVE: "Skill itu masih aktif.",
+  SKILL_KELAS: "Tameng menahan monster kiriman teman, jadi hanya berguna di kelas live.",
+  ATTACKS_OFF: "Gurumu mematikan serangan antar teman.",
+  ATTACK_INVALID: "Monster hanya bisa dikirim ke teman yang poinnya lebih tinggi.",
+  TARGET_BUSY: "Teman itu sedang dikejar monster lain.",
+  ATTACK_GONE: "Monsternya sudah pergi.",
+  COOLDOWN: "Tunggu sebentar, lalu coba lagi.",
+  QUESTION_NOT_OPEN: "Buka prasastinya dulu.",
 };
 
 export function pesanGalat(e: unknown): string {

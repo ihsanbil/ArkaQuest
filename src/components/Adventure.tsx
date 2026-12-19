@@ -7,11 +7,13 @@ import dynamic from "next/dynamic";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { getSavedCharacter } from "@/lib/characters";
 import { detectQuality, isTouchDevice } from "@/lib/device";
-import { sesiKelas, statusRoom } from "@/lib/kelas";
+import { pollRoom, sesiKelas } from "@/lib/kelas";
+import { posisiPemain } from "@/lib/posisi";
 import { terimaPaketDariUrl } from "@/lib/paket";
 import { pesanGalat } from "@/lib/supabase";
 import { useGameStore } from "@/store/useGameStore";
 import { HUD } from "./ui/HUD";
+import { DuelPanel, SeranganPanel, TargetPicker } from "./ui/Skill";
 import { CompleteScreen, PauseMenu, SesiBerakhir, StartOverlay } from "./ui/Overlays";
 import { DialogBox, QuizPanel } from "./ui/Panels";
 import { VirtualJoystick } from "./ui/VirtualJoystick";
@@ -39,7 +41,9 @@ export function Adventure() {
     let aktif = true;
     const tarik = async () => {
       try {
-        const st = await statusRoom(kelas.token);
+        // Posisi dikirim hanya saat di Pulau Arka (teman & guru melihatnya di peta).
+        const diPulau = useGameStore.getState().world === "pulau-arka";
+        const st = await pollRoom(kelas.token, diPulau ? posisiPemain.x : null, diPulau ? posisiPemain.z : null);
         if (aktif) useGameStore.getState().terapkanStatus(st, Date.now());
       } catch (e) {
         const m = pesanGalat(e);
@@ -64,10 +68,11 @@ export function Adventure() {
       const s = useGameStore.getState();
       if (e.code === "Escape") {
         if (s.phase === "paused") s.resume();
-        else if (!s.quiz) s.pause();
+        else if (s.pilihTarget) s.batalPilih();
+        else if (!s.quiz && !s.duel && !s.serangan) s.pause();
       } else if (e.code === "KeyE" || e.code === "Enter") {
         if (s.dialog) s.advanceDialog();
-        else if (e.code === "KeyE" && !s.quiz) s.interact();
+        else if (e.code === "KeyE" && !s.quiz && !s.duel && !s.serangan) s.interact();
       }
     };
     window.addEventListener("keydown", onKey);
@@ -81,6 +86,9 @@ export function Adventure() {
       {touch && phase === "playing" && <VirtualJoystick />}
       <DialogBox />
       <QuizPanel />
+      <DuelPanel />
+      <TargetPicker />
+      <SeranganPanel />
       <StartOverlay loading={loading} touch={touch} />
       <PauseMenu />
       <CompleteScreen />

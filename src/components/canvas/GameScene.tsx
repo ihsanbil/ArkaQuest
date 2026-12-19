@@ -13,7 +13,9 @@ import { useGameStore } from "@/store/useGameStore";
 import { Lighting, Sky, Water } from "./Environment";
 import { Coins, Guardian, KnowledgeBridge, Npc, PathFork, Portals, UnlockGate } from "./Interactives";
 import { Player, orbit } from "./Player";
+import { MonsterKiriman, MonsterLiarSet } from "./Monsters";
 import { BentengDekor, KotaDekor, PrasastiSet } from "./PulauProps";
+import { TemanSet } from "./Teman";
 import { Terrain } from "./Terrain";
 
 const KEY_MAP = [
@@ -84,6 +86,9 @@ function WorldContent() {
           <BentengDekor />
           <UnlockGate z={CANDI.gateZ} y={CANDI.top} name="Gerbang Puncak Candi" open={candiOpen} />
           <Guardian pos={PENJAGA_PULAU} />
+          <MonsterLiarSet />
+          <MonsterKiriman />
+          <TemanSet />
         </>
       ) : (
         <>

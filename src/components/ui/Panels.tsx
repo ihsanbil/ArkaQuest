@@ -67,7 +67,10 @@ export function QuizPanel() {
         <BatikPattern motif={wrong ? "parang" : "kawung"} color={wrong ? "#9B2226" : "#2C1A11"} opacity={0.06} />
         <div className="relative flex items-center justify-between bg-sogan-900 px-4 py-2">
           <span className="font-judul text-arka-500">{title}</span>
-          {quiz.source === "penjaga" && <BattleBar />}
+          <div className="flex items-center gap-3">
+            {quiz.source === "penjaga" && <BattleBar />}
+            <OborTombol />
+          </div>
         </div>
         <div className="relative p-4">
           {!soal ? (
@@ -78,6 +81,7 @@ export function QuizPanel() {
           <div className="mt-3 grid gap-2 sm:grid-cols-2">
             {soal.choices.map((c, i) => {
               const picked = quiz.picked === i;
+              const dicoret = quiz.coret.includes(i); // disingkirkan skill Obor
               // Jawaban benar ditandai hijau hanya bila sudah diketahui (dari penilai).
               const showCorrect = quiz.kunci === i && (quiz.result !== null || quiz.picked === null);
               const tone = showCorrect
@@ -89,9 +93,9 @@ export function QuizPanel() {
                 <button
                   key={i}
                   type="button"
-                  disabled={quiz.result !== null || menunggu}
+                  disabled={quiz.result !== null || menunggu || dicoret}
                   onClick={() => answer(i)}
-                  className={`flex items-center gap-3 rounded-xl border-2 px-3 py-2.5 text-left font-semibold transition ${tone}`}
+                  className={`flex items-center gap-3 rounded-xl border-2 px-3 py-2.5 text-left font-semibold transition ${tone} ${dicoret ? "line-through opacity-40" : ""}`}
                 >
                   <span className="grid size-8 shrink-0 place-items-center rounded-full bg-sogan-900 text-sm text-arka-500">{LETTERS[i]}</span>
                   <span className="flex-1">{c}</span>
@@ -122,6 +126,26 @@ export function QuizPanel() {
         </div>
       </div>
     </div>
+  );
+}
+
+/** Skill Obor di kepala panel soal (Pulau Arka): coret satu jawaban salah, tombol Q. */
+function OborTombol() {
+  const tampil = useGameStore((s) => s.world === "pulau-arka" && s.quiz !== null && s.quiz.result === null && s.quiz.coret.length === 0);
+  const energi = useGameStore((s) => s.energi);
+  const pakai = useGameStore((s) => s.pakaiSkill);
+  if (!tampil) return null;
+  return (
+    <button
+      type="button"
+      onClick={() => void pakai("obor")}
+      disabled={energi < 1}
+      title="Obor (Q): coret satu jawaban salah. 1 energi"
+      aria-label="Obor: coret satu jawaban salah, 1 energi"
+      className="flex items-center gap-1 rounded-full border border-arka-500/70 px-2 py-0.5 text-xs font-bold text-arka-500 hover:bg-arka-500 hover:text-sogan-950 disabled:opacity-40"
+    >
+      <Icon name="api" size={16} /> Q
+    </button>
   );
 }
 

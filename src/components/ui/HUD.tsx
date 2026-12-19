@@ -14,6 +14,7 @@ import { useShallow } from "zustand/react/shallow";
 import { currentQuest, useGameStore } from "@/store/useGameStore";
 import { Icon } from "./Icon";
 import { PetaMini } from "./PetaMini";
+import { HatiBadge, SkillBar } from "./Skill";
 
 const LETTERS = ["A", "B", "C", "D"];
 
@@ -27,6 +28,7 @@ export function HUD() {
         <div className="flex flex-col gap-2">
           <ProfileBadge />
           <KelasBadge />
+          <HatiBadge />
         </div>
         <div className="flex flex-col items-end gap-2">
           <QuestTracker />
@@ -34,6 +36,7 @@ export function HUD() {
         </div>
       </div>
       <HitungMundur />
+      <SkillBar sembunyi={busy} />
       {!busy && <ZoneQuestion />}
       <div className="absolute inset-x-0 bottom-[calc(1.25rem+env(safe-area-inset-bottom))] flex flex-col items-center gap-2 px-4">
         <FactCard />
