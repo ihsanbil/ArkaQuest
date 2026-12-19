@@ -12,6 +12,7 @@ import { CANDI, PENJAGA_PULAU, WORLDS } from "@/lib/world/worlds";
 import { useGameStore } from "@/store/useGameStore";
 import { Lighting, Sky, Water } from "./Environment";
 import { Coins, Guardian, KnowledgeBridge, Npc, PathFork, Portals, UnlockGate } from "./Interactives";
+import { Efek3D } from "./Efek3D";
 import { Player, orbit } from "./Player";
 import { MonsterKiriman, MonsterLiarSet } from "./Monsters";
 import { BentengDekor, KotaDekor, PrasastiSet } from "./PulauProps";
@@ -24,6 +25,7 @@ const KEY_MAP = [
   { name: "left", keys: ["ArrowLeft", "KeyA"] },
   { name: "right", keys: ["ArrowRight", "KeyD"] },
   { name: "jump", keys: ["Space"] },
+  { name: "sprint", keys: ["ShiftLeft", "ShiftRight"] },
 ];
 
 export default function GameScene({ onReady }: { onReady?: () => void }) {
@@ -73,6 +75,7 @@ function WorldContent() {
       <Terrain world={world} />
       <Coins world={world} />
       <Player world={world} />
+      <Efek3D />
       {worldId === "alun-alun" ? (
         <>
           <Portals world={world} />

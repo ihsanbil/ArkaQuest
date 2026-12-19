@@ -212,7 +212,7 @@ export function DuelPanel() {
   const menang = duel.result === "correct";
   return (
     <div className="absolute inset-x-0 bottom-0 z-30 flex justify-center p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
-      <div className="panel-mori relative w-full max-w-2xl overflow-hidden" role="dialog" aria-label="Duel monster" data-testid="duel">
+      <div className="panel-mori panel-naik relative w-full max-w-2xl overflow-hidden" role="dialog" aria-label="Duel monster" data-testid="duel">
         <BatikPattern motif="parang" color="#9B2226" opacity={0.06} />
         <div className="relative flex items-center gap-2 bg-terakota-700 px-4 py-2 text-mori-50">
           <Icon name="taring" />

@@ -6,6 +6,7 @@
 //  - atas tengah: papan soal saat berada di Simpang Tiga / Jembatan Persatuan
 //  - bawah tengah: prompt interaksi, toast, kartu fakta
 
+import { Kilatan } from "./Kilatan";
 import { useEffect, useState } from "react";
 import { IDX } from "@/lib/paket";
 import { levelOf } from "@/lib/progress";
@@ -24,6 +25,7 @@ export function HUD() {
   if (phase !== "playing" && phase !== "paused") return null;
   return (
     <div className="pointer-events-none absolute inset-0 z-20">
+      <Kilatan />
       <div className="flex items-start justify-between gap-3 p-3 pt-[calc(0.75rem+env(safe-area-inset-top))]">
         <div className="flex flex-col gap-2">
           <ProfileBadge />
@@ -219,7 +221,7 @@ function Toast() {
   const toast = useGameStore((s) => s.toast);
   if (!toast) return null;
   return (
-    <div className="panel-sogan px-4 py-1.5 text-sm font-semibold text-arka-400" role="status">
+    <div key={toast} className="panel-sogan pop-masuk px-4 py-1.5 text-sm font-semibold text-arka-400" role="status">
       {toast}
     </div>
   );

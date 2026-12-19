@@ -8,6 +8,7 @@
 
 import { create } from "zustand";
 import { suara } from "@/lib/audio";
+import { efek } from "@/lib/efek";
 import type { CharacterId } from "@/lib/characters";
 import { type SesiKelas, type StatusPulau, type StatusRoom, kirimMonster, tangkisMonster } from "@/lib/kelas";
 import { type Laporan, daftarLaporan, namaPemain } from "@/lib/laporan";
@@ -361,12 +362,14 @@ export const useGameStore = create<GameState>((set, get) => {
         });
         set((st) => ({ ...p, guardian: { ...st.guardian, hp: p.guardianHp } }));
         suara.benar();
+        efek.kirim({ jenis: "benar", teks: h.points !== null ? `+${h.points}` : `+${xp} XP`, warna: h.berlipat ? "#E09F3E" : "#F2C94C" });
         get().showToast((h.points !== null ? `+${h.points} poin` : `+${xp} XP`) + (h.berlipat ? " (Semangat ×2)" : ""));
         ambilSoal(solved);
         ambilSoal(solved + 1);
       } else {
         set({ busy: false, attempts, kunci, salahDi: { ...s.salahDi, [idx]: [...(s.salahDi[idx] ?? []), choice] } });
         suara.salah();
+        efek.kirim({ jenis: "salah" });
       }
       return h;
     } catch (e) {
@@ -412,7 +415,10 @@ export const useGameStore = create<GameState>((set, get) => {
         ? { hit: `Monstermu mengenai ${k.target}: +${k.points} poin`, blocked: `${k.target} menangkis monstermu`, shielded: `Tameng ${k.target} menahan monstermu`, fizzled: `${k.target} tidak terlihat, monstermu kembali` }[k.status]
         : { hit: `Monster ${k.attacker} mengenaimu: -${k.points} poin`, blocked: `Kamu menangkis monster ${k.attacker}`, shielded: `Tamengmu menahan monster ${k.attacker}`, fizzled: "" }[k.status];
       if (pesan) get().showToast(pesan);
-      if (!k.mine && k.status === "hit") set((x) => ({ fx: { ...x.fx, kena: x.fx.kena + 1 } }));
+      if (!k.mine && k.status === "hit") {
+        set((x) => ({ fx: { ...x.fx, kena: x.fx.kena + 1 } }));
+        efek.kirim({ jenis: "kena", teks: `-${k.points}`, warna: "#E5533D" });
+      }
     }
   };
 
@@ -442,6 +448,7 @@ export const useGameStore = create<GameState>((set, get) => {
     };
     saveProfile(profile);
     suara.finis();
+    efek.kirim({ jenis: "finis", warna: "#F2C94C" });
 
     let laporan: Laporan | null = null;
     if (penilai.mode === "latihan") {
@@ -705,7 +712,11 @@ export const useGameStore = create<GameState>((set, get) => {
       const h = await nilai(q.idx, choice);
       if (!h) return set({ quiz: { ...q, picked: null } });
       set({ quiz: { ...q, picked: choice, result: h.correct ? "correct" : "wrong", kunci: h.kunci, fakta: h.fakta } });
-      if (h.correct && q.source === "prasasti" && q.prasastiId) set((s) => ({ prasastiLit: [...s.prasastiLit, q.prasastiId!] }));
+      if (h.correct && q.source === "prasasti" && q.prasastiId) {
+        set((s) => ({ prasastiLit: [...s.prasastiLit, q.prasastiId!] }));
+        const batu = WORLDS[get().world].prasasti?.find((b) => b.id === q.prasastiId);
+        efek.kirim({ jenis: "prasasti", pos: batu ? [batu.pos[0], batu.pos[1] + 1.6, batu.pos[2]] : undefined, warna: "#F2C94C" });
+      }
       if (q.source === "penjaga") {
         set((s) => ({ fx: h.correct ? { ...s.fx, attack: s.fx.attack + 1 } : { ...s.fx, guardianAttack: s.fx.guardianAttack + 1 } }));
       }
@@ -786,6 +797,7 @@ export const useGameStore = create<GameState>((set, get) => {
         const q = get().quiz;
         if (sk === "obor" && h.hapus !== null && q) set({ quiz: { ...q, coret: [...q.coret, h.hapus] } });
         suara.gapura();
+        efek.kirim({ jenis: "skill", warna: { obor: "#F2A541", tameng: "#7FB7E0", semangat: "#E09F3E" }[sk] });
         get().showToast({ obor: "Obor menyingkirkan satu jawaban salah", tameng: "Tameng siap menahan satu monster", semangat: "Semangat: jawaban benar berikutnya ×2" }[sk]);
       } catch (e) {
         get().showToast(pesanGalat(e));
@@ -842,9 +854,11 @@ export const useGameStore = create<GameState>((set, get) => {
           saveProfile(profile);
           set((x) => ({ profile, run: { ...x.run, xp: x.run.xp + 10 }, fx: { ...x.fx, attack: x.fx.attack + 1 } }));
           suara.benar();
+          efek.kirim({ jenis: "monsterKalah", teks: "+10 XP", warna: "#9BD17A" });
         } else {
           set((x) => ({ hati: x.hati - 1, fx: { ...x.fx, kena: x.fx.kena + 1 } }));
           suara.salah();
+          efek.kirim({ jenis: "kena", teks: "-1 hati", warna: "#E5533D" });
         }
       } catch (e) {
         set({ busy: false, duel: { ...d, picked: null } });
@@ -874,8 +888,13 @@ export const useGameStore = create<GameState>((set, get) => {
       try {
         const r = await tangkisMonster(sesi.token, sr.id, choice);
         set({ serangan: { ...sr, picked: choice, hasil: r.blocked ? "blocked" : "hit", kunci: r.kunci } });
-        if (r.blocked) suara.benar();
-        else set((x) => ({ fx: { ...x.fx, kena: x.fx.kena + 1 } }));
+        if (r.blocked) {
+          suara.benar();
+          efek.kirim({ jenis: "skill", teks: "Tertangkis", warna: "#7FB7E0" });
+        } else {
+          set((x) => ({ fx: { ...x.fx, kena: x.fx.kena + 1 } }));
+          efek.kirim({ jenis: "kena", teks: `-${r.points}`, warna: "#E5533D" });
+        }
         get().showToast(r.blocked ? `Monster ${sr.dari} tertangkis` : `Monster ${sr.dari} mengenaimu: -${r.points} poin`);
       } catch (e) {
         get().showToast(pesanGalat(e));
@@ -891,6 +910,8 @@ export const useGameStore = create<GameState>((set, get) => {
       const profile = { ...s.profile, coins: s.profile.coins + 1 };
       saveProfile(profile);
       suara.lompat();
+      const koin = WORLDS[s.world].coins.find((c) => c.id === id);
+      efek.kirim({ jenis: "koin", teks: "+1", pos: koin?.pos, warna: "#F2C94C" });
       set({ profile, run: { ...s.run, coins: [...s.run.coins, id] } });
     },
 

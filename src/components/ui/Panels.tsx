@@ -17,7 +17,7 @@ export function DialogBox() {
   const last = dialog.index === dialog.lines.length - 1;
   return (
     <div className="absolute inset-x-0 bottom-0 z-30 flex justify-center p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
-      <button type="button" onClick={advance} className="panel-sogan relative w-full max-w-2xl overflow-hidden px-5 py-4 text-left" data-testid="dialog">
+      <button type="button" onClick={advance} className="panel-sogan panel-naik relative w-full max-w-2xl overflow-hidden px-5 py-4 text-left" data-testid="dialog">
         <BatikPattern motif="kawung" color="#D4AF37" opacity={0.06} />
         <div className="relative">
           <div className="font-judul text-lg text-arka-500">{dialog.speaker}</div>
@@ -63,7 +63,7 @@ export function QuizPanel() {
 
   return (
     <div className="absolute inset-x-0 bottom-0 z-30 flex justify-center p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
-      <div className="panel-mori relative w-full max-w-2xl overflow-hidden" role="dialog" aria-label={title} data-testid="soal">
+      <div className="panel-mori panel-naik relative w-full max-w-2xl overflow-hidden" role="dialog" aria-label={title} data-testid="soal">
         <BatikPattern motif={wrong ? "parang" : "kawung"} color={wrong ? "#9B2226" : "#2C1A11"} opacity={0.06} />
         <div className="relative flex items-center justify-between bg-sogan-900 px-4 py-2">
           <span className="font-judul text-arka-500">{title}</span>
@@ -95,7 +95,7 @@ export function QuizPanel() {
                   type="button"
                   disabled={quiz.result !== null || menunggu || dicoret}
                   onClick={() => answer(i)}
-                  className={`flex items-center gap-3 rounded-xl border-2 px-3 py-2.5 text-left font-semibold transition ${tone} ${dicoret ? "line-through opacity-40" : ""}`}
+                  className={`flex items-center gap-3 rounded-xl border-2 px-3 py-2.5 text-left font-semibold transition active:scale-[0.97] ${tone} ${dicoret ? "line-through opacity-40" : ""} ${showCorrect && quiz.result === "correct" ? "pilihan-benar" : ""} ${wrong && picked ? "pilihan-salah" : ""}`}
                 >
                   <span className="grid size-8 shrink-0 place-items-center rounded-full bg-sogan-900 text-sm text-arka-500">{LETTERS[i]}</span>
                   <span className="flex-1">{c}</span>

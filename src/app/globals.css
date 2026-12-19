@@ -126,3 +126,60 @@ body {
   user-select: none;
   transition: opacity 0.3s, background 0.3s;
 }
+
+/* --- Rasa main: animasi masuk, angka melayang, kilatan layar --- */
+@keyframes panel-naik {
+  from { transform: translateY(28px) scale(0.96); opacity: 0; }
+  70% { transform: translateY(-4px) scale(1.01); opacity: 1; }
+  to { transform: none; opacity: 1; }
+}
+.panel-naik { animation: panel-naik 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+
+@keyframes pop-masuk {
+  from { transform: scale(0.6); opacity: 0; }
+  60% { transform: scale(1.08); opacity: 1; }
+  to { transform: none; opacity: 1; }
+}
+.pop-masuk { animation: pop-masuk 0.28s ease-out both; }
+
+@keyframes pilihan-benar {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.05); }
+  100% { transform: scale(1); }
+}
+.pilihan-benar { animation: pilihan-benar 0.35s ease-out; }
+
+@keyframes pilihan-salah {
+  0%, 100% { transform: none; }
+  20% { transform: translateX(-8px); }
+  40% { transform: translateX(7px); }
+  60% { transform: translateX(-5px); }
+  80% { transform: translateX(3px); }
+}
+.pilihan-salah { animation: pilihan-salah 0.4s ease-out; }
+
+@keyframes angka-melayang {
+  from { transform: translateY(8px) scale(0.6); opacity: 0; }
+  20% { transform: translateY(-6px) scale(1.15); opacity: 1; }
+  70% { opacity: 1; }
+  to { transform: translateY(-46px) scale(1); opacity: 0; }
+}
+.angka-melayang {
+  font: 800 26px/1 var(--font-judul), sans-serif;
+  white-space: nowrap;
+  text-shadow: 0 3px 0 rgb(44 26 17 / 0.55), 0 0 10px rgb(44 26 17 / 0.35);
+  animation: angka-melayang 1.25s ease-out both;
+  user-select: none;
+}
+
+@keyframes kilatan {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+.kilatan {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 25;
+  animation: kilatan 0.45s ease-out both;
+}

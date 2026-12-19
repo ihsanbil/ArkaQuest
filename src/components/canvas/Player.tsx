@@ -11,19 +11,28 @@
 // Semua pemicu memakai cek posisi biasa (bukan sensor fisika): mudah dijelaskan.
 
 import { useKeyboardControls } from "@react-three/drei";
-import { useFrame, useThree } from "@react-three/fiber";
+import { useFrame } from "@react-three/fiber";
 import { CapsuleCollider, RigidBody, useRapier, type RapierCollider, type RapierRigidBody } from "@react-three/rapier";
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { suara } from "@/lib/audio";
+import { efek, gerakDikurangi } from "@/lib/efek";
 import { posisiPemain } from "@/lib/posisi";
 import { BRIDGE, CANDI, PATHS, regionAt, type World } from "@/lib/world/worlds";
 import { useGameStore } from "@/store/useGameStore";
 import { Character, type AnimName } from "./Character";
 
-const RUN_SPEED = 6;
-const JUMP_SPEED = 9;
-const GRAVITY = 24;
+const RUN_SPEED = 6.5;
+const SPRINT_SPEED = 10;
+const JUMP_SPEED = 10;
+const GRAVITY = 28;
+const FALL_GRAVITY = 1.5; // jatuh lebih cepat daripada naik: lompatan terasa mantap
+const JUMP_CUT = 0.45; // tombol lompat dilepas cepat → lompatan pendek
+const ACCEL_GROUND = 45;
+const DECEL_GROUND = 38;
+const ACCEL_AIR = 14;
+const FOV_BASE = 60;
+const FOV_SPRINT = 69;
 const MAX_FALL = 30;
 const COYOTE_S = 0.12; // masih boleh lompat sesaat setelah meninggalkan tepi
 const JUMP_BUFFER_S = 0.12; // tombol lompat sedikit sebelum mendarat tetap dihitung
@@ -38,8 +47,13 @@ export const playerPos = new THREE.Vector3();
 const _move = new THREE.Vector3();
 const _camTarget = new THREE.Vector3();
 const _lookAt = new THREE.Vector3();
+const _want = new THREE.Vector3();
 
-type Keys = { forward: boolean; back: boolean; left: boolean; right: boolean; jump: boolean };
+type Keys = { forward: boolean; back: boolean; left: boolean; right: boolean; jump: boolean; sprint: boolean };
+
+/** Guncangan kamera (trauma 0..1, meluruh); diisi dari bus efek. */
+const getar = { trauma: 0 };
+const KEKUATAN_GETAR: Partial<Record<string, number>> = { kena: 0.55, salah: 0.25, monsterKalah: 0.3, prasasti: 0.2, finis: 0.35 };
 
 export function Player({ world }: { world: World }) {
   const body = useRef<RapierRigidBody>(null);
@@ -47,7 +61,6 @@ export function Player({ world }: { world: World }) {
   const visual = useRef<THREE.Group>(null);
   const anim = useRef<AnimName>("Unarmed_Idle");
   const character = useGameStore((s) => s.character);
-  const camera = useThree((s) => s.camera);
   const { world: physics } = useRapier();
   const [, getKeys] = useKeyboardControls<keyof Keys>();
   const controller = useRef<ReturnType<typeof physics.createCharacterController> | null>(null);
@@ -59,6 +72,13 @@ export function Player({ world }: { world: World }) {
     jumpBuffer: 0,
     jumpHeld: false,
     yaw: Math.PI,
+    yawRate: 0,
+    lean: 0,
+    squash: 1,
+    peakFall: 0,
+    jumpCut: false,
+    vel: new THREE.Vector3(),
+    camAhead: new THREE.Vector3(),
     oneShotUntil: 0,
     seen: { respawn: useGameStore.getState().respawnSeq, attack: 0, guardianAttack: 0, cheer: 0, kena: 0 },
     lastCheckpoint: "",
@@ -73,15 +93,21 @@ export function Player({ world }: { world: World }) {
     c.setApplyImpulsesToDynamicBodies(false);
     controller.current = c;
     orbit.yaw = 0;
+    const lepas = efek.dengar((e) => {
+      const k = KEKUATAN_GETAR[e.jenis];
+      if (k && !gerakDikurangi()) getar.trauma = Math.min(1, getar.trauma + k);
+    });
     const fx = useGameStore.getState().fx;
     st.current.seen = { ...st.current.seen, attack: fx.attack, guardianAttack: fx.guardianAttack, cheer: fx.cheer, kena: fx.kena };
     return () => {
+      lepas();
       physics.removeCharacterController(c);
       controller.current = null;
     };
   }, [physics]);
 
-  useFrame((_, rawDt) => {
+  useFrame((state, rawDt) => {
+    const camera = state.camera;
     const rb = body.current;
     const col = collider.current;
     const c = controller.current;
@@ -134,7 +160,17 @@ export function Player({ world }: { world: World }) {
     // Arah maju = menjauhi kamera. yaw 0 → kamera di +Z, maju ke -Z.
     const sin = Math.sin(orbit.yaw);
     const cos = Math.cos(orbit.yaw);
-    _move.set((ix * cos - iy * sin) * RUN_SPEED, 0, (-ix * sin - iy * cos) * RUN_SPEED);
+    const sprint = keys.sprint || Math.hypot(s.input.x, s.input.y) > 0.95; // joystick ditarik penuh = lari kencang
+    const speed = sprint ? SPRINT_SPEED : RUN_SPEED;
+    _want.set((ix * cos - iy * sin) * speed, 0, (-ix * sin - iy * cos) * speed);
+    // Percepatan & perlambatan: tidak langsung penuh, tidak langsung berhenti.
+    const wantLen = _want.length();
+    const rate = !p.grounded ? ACCEL_AIR : wantLen > 0.01 ? ACCEL_GROUND : DECEL_GROUND;
+    const dv = _want.sub(p.vel);
+    const step = rate * dt;
+    if (dv.length() > step) dv.setLength(step);
+    p.vel.add(dv);
+    _move.copy(p.vel);
 
     const jumpPressed = !locked && (s.input.jump || keys.jump);
     if (jumpPressed && !p.jumpHeld) p.jumpBuffer = JUMP_BUFFER_S;
@@ -145,14 +181,36 @@ export function Player({ world }: { world: World }) {
       p.vy = JUMP_SPEED;
       p.jumpBuffer = 0;
       p.sinceGrounded = COYOTE_S;
+      p.jumpCut = false;
+      p.squash = 1.18; // meregang saat melompat
       suara.lompat();
     }
-    p.vy = Math.max(p.vy - GRAVITY * dt, -MAX_FALL);
+    if (!jumpPressed && p.vy > 0 && !p.jumpCut) {
+      p.vy *= JUMP_CUT;
+      p.jumpCut = true;
+    }
+    p.vy = Math.max(p.vy - GRAVITY * (p.vy < 0 ? FALL_GRAVITY : 1) * dt, -MAX_FALL);
+    if (!p.grounded) p.peakFall = Math.max(p.peakFall, -p.vy);
 
     // --- 3. Gerak terkoreksi ---
     c.computeColliderMovement(col, { x: _move.x * dt, y: p.vy * dt, z: _move.z * dt });
     const m = c.computedMovement();
+    const wasGrounded = p.grounded;
     p.grounded = c.computedGrounded();
+    if (p.grounded && !wasGrounded) {
+      // Mendarat: tekan sedikit, debu, dan guncang kecil kalau jatuhnya keras.
+      const keras = Math.min(1, p.peakFall / 22);
+      if (p.peakFall > 7) {
+        p.squash = 1 - 0.28 * keras;
+        if (now >= p.oneShotUntil) {
+          anim.current = "Jump_Land";
+          p.oneShotUntil = now + 0.22;
+        }
+        efek.kirim({ jenis: "mendarat" });
+        if (!gerakDikurangi()) getar.trauma = Math.min(1, getar.trauma + 0.25 * keras);
+      }
+      p.peakFall = 0;
+    }
     if (p.grounded && p.vy < 0) p.vy = 0;
     if (!p.grounded && p.vy > 0 && m.y < p.vy * dt * 0.5) p.vy = 0; // kepala membentur sesuatu
     const pos = rb.translation();
@@ -160,6 +218,11 @@ export function Player({ world }: { world: World }) {
     const y = pos.y + m.y;
     const z = pos.z + m.z;
     rb.setNextKinematicTranslation({ x, y, z });
+    // Dinding menahan gerak: kecepatan ikut terpotong supaya tidak "menempel".
+    if (dt > 0) {
+      p.vel.x = m.x / dt;
+      p.vel.z = m.z / dt;
+    }
     playerPos.set(x, y, z);
     posisiPemain.x = x;
     posisiPemain.y = y;
@@ -234,28 +297,65 @@ export function Player({ world }: { world: World }) {
     }
 
     // --- 5. Animasi, hadap, kamera ---
-    const moving = Math.hypot(_move.x, _move.z) > 0.1;
-    if (moving) p.yaw = Math.atan2(_move.x, _move.z);
+    const hSpeed = Math.hypot(p.vel.x, p.vel.z);
+    const moving = hSpeed > 0.6;
+    const prevYaw = p.yaw;
+    if (wantLen > 0.01) p.yaw = Math.atan2(ix * cos - iy * sin, -ix * sin - iy * cos);
+    let dYaw = p.yaw - prevYaw;
+    dYaw = Math.atan2(Math.sin(dYaw), Math.cos(dYaw));
+    p.yawRate += (dYaw / Math.max(dt, 1e-3) - p.yawRate) * Math.min(1, dt * 10);
     if (s.guardian.active) {
       p.yaw = Math.PI; // menghadap Penjaga (-Z)
       orbit.yaw += (0 - orbit.yaw) * Math.min(1, dt * 3);
     }
-    if (visual.current) {
-      let diff = p.yaw - visual.current.rotation.y;
+    const v = visual.current;
+    if (v) {
+      let diff = p.yaw - v.rotation.y;
       diff = Math.atan2(Math.sin(diff), Math.cos(diff));
-      visual.current.rotation.y += diff * Math.min(1, dt * 12);
+      v.rotation.y += diff * Math.min(1, dt * 14);
+      // Condong ke arah belokan, sedikit menunduk saat lari kencang.
+      const leanTarget = p.grounded ? THREE.MathUtils.clamp(-p.yawRate * 0.045 * (hSpeed / SPRINT_SPEED), -0.28, 0.28) : 0;
+      p.lean += (leanTarget - p.lean) * Math.min(1, dt * 8);
+      v.rotation.z = p.lean;
+      v.rotation.x = THREE.MathUtils.lerp(v.rotation.x, p.grounded ? (hSpeed / SPRINT_SPEED) * 0.12 : 0, Math.min(1, dt * 8));
+      // Squash & stretch: pegas kembali ke 1.
+      p.squash += (1 - p.squash) * Math.min(1, dt * 12);
+      v.scale.set(1 / Math.sqrt(p.squash), p.squash, 1 / Math.sqrt(p.squash));
     }
     if (now >= p.oneShotUntil) {
       if (!p.grounded) anim.current = p.vy > 0 ? "Jump_Start" : "Jump_Idle";
-      else if (moving) anim.current = "Running_A";
+      else if (hSpeed > 3.2) anim.current = "Running_A";
+      else if (moving) anim.current = "Walking_A";
       else anim.current = "Unarmed_Idle";
     }
 
+    // Kamera: sedikit mendahului arah lari, FOV melebar saat sprint, guncang dari bus efek.
+    p.camAhead.lerp(_lookAt.set(p.vel.x * 0.18, 0, p.vel.z * 0.18), 1 - Math.exp(-3 * dt));
     const horiz = orbit.distance * Math.cos(orbit.pitch);
-    _camTarget.set(x + Math.sin(orbit.yaw) * horiz, y + 1.4 + orbit.distance * Math.sin(orbit.pitch), z + Math.cos(orbit.yaw) * horiz);
-    camera.position.lerp(_camTarget, 1 - Math.exp(-10 * dt));
-    _lookAt.set(x, y + 1.4, z);
+    _camTarget.set(
+      x + p.camAhead.x + Math.sin(orbit.yaw) * horiz,
+      y + 1.4 + orbit.distance * Math.sin(orbit.pitch),
+      z + p.camAhead.z + Math.cos(orbit.yaw) * horiz,
+    );
+    camera.position.lerp(_camTarget, 1 - Math.exp(-8 * dt));
+    _lookAt.set(x + p.camAhead.x, y + 1.3, z + p.camAhead.z);
+    if (getar.trauma > 0) {
+      const g = getar.trauma * getar.trauma * 0.35;
+      const t = now * 37;
+      camera.position.x += Math.sin(t) * g;
+      camera.position.y += Math.sin(t * 1.3 + 1) * g;
+      _lookAt.x += Math.sin(t * 0.9 + 2) * g * 0.5;
+      getar.trauma = Math.max(0, getar.trauma - dt * 1.6);
+    }
     camera.lookAt(_lookAt);
+    if ("fov" in camera) {
+      const pc = camera as THREE.PerspectiveCamera;
+      const fovTarget = sprint && hSpeed > RUN_SPEED + 0.5 && !gerakDikurangi() ? FOV_SPRINT : FOV_BASE;
+      if (Math.abs(pc.fov - fovTarget) > 0.05) {
+        pc.fov += (fovTarget - pc.fov) * Math.min(1, dt * 5);
+        pc.updateProjectionMatrix();
+      }
+    }
   });
 
   const [sx, sy, sz] = world.spawn;
