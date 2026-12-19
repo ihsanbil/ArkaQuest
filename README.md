@@ -10,7 +10,7 @@ Dibuat untuk **PADECO 2026, Cabang Vibe Coding**. Tema kegiatan *"Generasi Berka
 |---|---|
 | **Nama Tim** | Peserta individu |
 | **Anggota** | IHSAN BILHAQ |
-| **Demo langsung** | _(link Vercel)_ |
+| **Demo langsung** | https://arka-quest.vercel.app |
 | **Video demo** | _(link video 3–5 menit)_ |
 
 ---

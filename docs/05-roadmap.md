@@ -23,7 +23,7 @@ Prioritas: **P0** wajib untuk dikumpulkan · **P1** sangat menambah nilai · **P
 - [x] Migrasi 0003 (energi, skill, duel, serangan, posisi) diuji di Postgres lokal lalu diterapkan ke Supabase.
 - [x] Teman terlihat di pulau; tangkis monster; monitor guru: peta kelas, kabar serangan, sakelar serangan.
 
-- [ ] **P0** Matikan *Confirm email* di Supabase; deploy ke Vercel dengan dua env var.
+- [x] **P0** Deploy ke Vercel (https://arka-quest.vercel.app) dengan dua env var.
 - [ ] **P0** Uji dengan 3–5 perangkat sungguhan (laptop guru + HP/laptop siswa) di jaringan yang sama.
 - [ ] **P0** Isi secret keepalive GitHub Actions.
 - [ ] **P1** Perbaiki temuan dari uji nyata (teks, ukuran tombol HP, pesan galat).
