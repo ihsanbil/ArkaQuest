@@ -99,7 +99,14 @@ export type SiswaMonitor = {
   finish_rank: number | null;
   last_seen: string;
   attempts: number[];
+  /** Pulau Arka (migrasi 0003) */
+  energy: number;
+  x: number | null;
+  z: number | null;
 };
+
+/** Kabar serangan monster antar siswa untuk layar proyektor. */
+export type SeranganMonitor = { id: number; status: "pending" | "blocked" | "hit" | "shielded" | "fizzled"; points: number; attacker: string; target: string; at: string };
 
 export type SoalMonitor = {
   position: number;
@@ -124,9 +131,11 @@ export type DataMonitor = {
     is_locked: boolean;
     started_at: string | null;
     ends_at: string | null;
+    attacks_enabled: boolean;
   };
   players: SiswaMonitor[];
   questions: SoalMonitor[];
+  attacks: SeranganMonitor[];
 };
 
 export const monitor = {
@@ -135,13 +144,16 @@ export const monitor = {
   akhiri: (roomId: string) => rpc("end_room", { p_room_id: roomId }),
   kunci: (roomId: string, locked: boolean) => rpc("set_room_lock", { p_room_id: roomId, p_locked: locked }),
   keluarkan: (playerId: string) => rpc("kick_player", { p_player_id: playerId }),
+  serangan: (roomId: string, aktif: boolean) => rpc("set_room_attacks", { p_room_id: roomId, p_enabled: aktif }),
 };
 
 /** Nama tantangan untuk siswa yang sedang mengerjakan soal ke-`solved`. */
 export function posisiSiswa(solved: number, jumlah: number, selesai: boolean): string {
   if (selesai) return "Selesai";
   if (solved >= jumlah) return "Menuju finis";
-  return ["Gerbang Keberanian", "Simpang Tiga", "Jembatan", "Jembatan", "Gerbang Kejujuran"][solved] ?? "Penjaga Candi";
+  // Pulau Arka: semua soal kecuali tiga terakhir ada di prasasti; tiga terakhir melawan Penjaga Candi.
+  const prasasti = Math.max(0, jumlah - 3);
+  return solved < prasasti ? `Prasasti ${solved + 1}/${prasasti}` : "Penjaga Candi";
 }
 
 /** Rekap CSV (pemisah titik koma untuk Excel/Sheets berbahasa Indonesia). */

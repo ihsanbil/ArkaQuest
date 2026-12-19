@@ -1,4 +1,4 @@
-// Paket Soal: kumpulan soal yang dimainkan di Lembah Pahlawan.
+// Paket Soal: kumpulan soal yang dimainkan di Pulau Arka dan Lembah Pahlawan.
 //
 // Inti fitur Produktivitas: guru cukup MENULIS soal (format teks sederhana),
 // lalu soal itu otomatis dipetakan ke setiap tantangan petualangan
@@ -47,9 +47,13 @@ export function petakan(soal: Soal[]): Tantangan {
   };
 }
 
-/** Nama tantangan untuk soal ke-i (dipakai di pratinjau Ruang Guru). */
-export function namaTantangan(i: number): string {
-  return ["Gerbang Keberanian", "Simpang Tiga", "Jembatan baris 1", "Jembatan baris 2", "Gerbang Kejujuran"][i] ?? "Penjaga Candi";
+/**
+ * Tempat soal ke-i di Pulau Arka (pratinjau Ruang Guru): semua soal kecuali tiga
+ * terakhir ada di prasasti (siswa bebas memilih prasasti mana dulu), tiga terakhir
+ * dijawab saat melawan Penjaga Candi. Di Lembah Pahlawan pemetaannya tetap `petakan`.
+ */
+export function namaTantangan(i: number, jumlah: number): string {
+  return i < jumlah - 3 ? `Prasasti ${i + 1}` : "Penjaga Candi";
 }
 
 // ---------------------------------------------------------------------------

@@ -4,14 +4,16 @@
 // Data diambil dengan polling RPC room_monitor tiap 3 detik (bukan Realtime,
 // hemat kuota paket gratis). Tiga keadaan:
 //   lobi     → PIN besar + daftar siswa yang sudah bergabung + tombol Mulai
-//   berjalan → papan peringkat poin + progres tiap siswa + statistik per soal
+//   berjalan → papan peringkat + peta kelas (posisi siswa di Pulau Arka) +
+//              kabar serangan monster + statistik per soal
 //   selesai  → podium + rekap + unduh CSV
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BatikPattern } from "@/components/ui/BatikPattern";
 import { Icon } from "@/components/ui/Icon";
-import { type DataMonitor, type SiswaMonitor, csvMonitor, monitor, posisiSiswa, unduhTeks, useSesiGuru } from "@/lib/guru";
+import { PetaPulauDasar, VIEWBOX_PULAU } from "@/components/ui/PetaPulau";
+import { type DataMonitor, type SeranganMonitor, type SiswaMonitor, csvMonitor, monitor, posisiSiswa, unduhTeks, useSesiGuru } from "@/lib/guru";
 import { pesanGalat } from "@/lib/supabase";
 
 const POLL_MS = 3000;
@@ -114,6 +116,20 @@ function Kontrol({ data, sibuk, aksi }: { data: DataMonitor; sibuk: boolean; aks
           {room.is_locked ? "Buka kunci" : "Kunci kelas"}
         </button>
       )}
+      {room.status !== "finished" && (
+        <button
+          type="button"
+          disabled={sibuk}
+          onClick={() => aksi(() => monitor.serangan(room.id, !room.attacks_enabled))}
+          className={`${tombol} border-2 ${room.attacks_enabled ? "border-arka-500/60 text-mori-50" : "border-mori-100/30 text-mori-100/60"} hover:bg-sogan-900`}
+          title="Siswa boleh mengirim monster ke teman yang poinnya lebih tinggi"
+          aria-pressed={room.attacks_enabled}
+          data-testid="sakelar-serangan"
+        >
+          <Icon name="taring" />
+          {room.attacks_enabled ? "Serangan teman aktif" : "Serangan teman mati"}
+        </button>
+      )}
       {room.status === "lobby" && (
         <button type="button" disabled={sibuk || data.players.length === 0} onClick={() => aksi(() => monitor.mulai(room.id))} className={`${tombol} bg-arka-500 text-lg text-sogan-950 hover:bg-arka-400`} data-testid="mulai-kelas">
           <Icon name="gapura" />
@@ -209,10 +225,84 @@ function Lobi({ data, aksi }: { data: DataMonitor; aksi: (f: () => Promise<unkno
 
 function Berjalan({ data, aksi }: { data: DataMonitor; aksi: (f: () => Promise<unknown>) => void }) {
   return (
-    <div className="mt-6 grid gap-6 xl:grid-cols-[1.5fr_1fr]">
+    <div className="mt-6 grid gap-6 xl:grid-cols-[1.3fr_1fr]">
       <PapanPeringkat data={data} aksi={aksi} />
-      <StatistikSoal data={data} />
+      <div className="grid content-start gap-6">
+        <PetaKelas data={data} />
+        <KabarSerangan list={data.attacks} />
+      </div>
+      <div className="xl:col-span-2">
+        <StatistikSoal data={data} />
+      </div>
     </div>
+  );
+}
+
+/**
+ * Posisi seluruh siswa di Pulau Arka (dari polling siswa ±3 detik). Titik
+ * berpindah halus (transisi CSS 3 detik) supaya terlihat "berjalan" di proyektor.
+ */
+function PetaKelas({ data }: { data: DataMonitor }) {
+  const terlihat = data.players.filter((p) => p.x !== null && p.z !== null);
+  return (
+    <section className="panel-sogan p-4" aria-label="Peta kelas">
+      <h2 className="flex items-center gap-2 font-judul text-2xl text-arka-500">
+        <Icon name="gapura" />
+        Peta Pulau Arka
+        <span className="ml-auto text-sm text-mori-100/60">{terlihat.length} siswa di pulau</span>
+      </h2>
+      <svg viewBox={VIEWBOX_PULAU} className="mt-3 block aspect-square w-full rounded-lg" data-testid="peta-kelas">
+        <PetaPulauDasar />
+        {terlihat.map((p) => {
+          const rank = data.players.indexOf(p) + 1;
+          return (
+            <g key={p.id} style={{ transform: `translate(${p.x}px, ${p.z}px)`, transition: "transform 3s linear" }}>
+              <circle r={rank <= 3 ? 4 : 3} fill={rank <= 3 ? "#E2B93B" : "#F5EFE6"} stroke="#2C1A11" strokeWidth={1.2} />
+              <text y={-6} textAnchor="middle" fontSize={7} fontWeight={700} fill="#2C1A11" stroke="#F5EFE6" strokeWidth={2} paintOrder="stroke">
+                {p.nickname}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+    </section>
+  );
+}
+
+/** Kabar serangan monster antar siswa: siapa menyerang siapa dan hasilnya. */
+function KabarSerangan({ list }: { list: SeranganMonitor[] }) {
+  const hasil: Record<SeranganMonitor["status"], { ikon: "taring" | "tameng" | "benar" | "jam" | "salah"; teks: (s: SeranganMonitor) => string; warna: string }> = {
+    pending: { ikon: "jam", teks: () => "sedang mengejar", warna: "text-arka-400" },
+    hit: { ikon: "taring", teks: (s) => `kena, ${s.points} poin pindah`, warna: "text-[#E5989B]" },
+    blocked: { ikon: "benar", teks: () => "ditangkis", warna: "text-[#74C69D]" },
+    shielded: { ikon: "tameng", teks: () => "ditahan tameng", warna: "text-[#74C69D]" },
+    fizzled: { ikon: "salah", teks: () => "batal", warna: "text-mori-100/50" },
+  };
+  return (
+    <section className="panel-sogan p-4" aria-label="Kabar serangan">
+      <h2 className="flex items-center gap-2 font-judul text-2xl text-arka-500">
+        <Icon name="taring" />
+        Kabar Serangan
+      </h2>
+      {list.length === 0 ? (
+        <p className="mt-2 text-sm text-mori-100/60">Belum ada monster yang dikirim.</p>
+      ) : (
+        <ul className="mt-2 grid gap-1" data-testid="kabar-serangan">
+          {list.slice(0, 6).map((s) => {
+            const h = hasil[s.status];
+            return (
+              <li key={s.id} className="flex items-center gap-2 rounded-lg bg-sogan-950/55 px-2.5 py-1.5 text-sm">
+                <Icon name={h.ikon} size={16} className={h.warna} />
+                <span className="font-semibold text-mori-50">{s.attacker}</span>
+                <span className="text-mori-100/50">ke</span>
+                <span className="font-semibold text-mori-50">{s.target}</span>
+                <span className={`ml-auto text-xs ${h.warna}`}>{h.teks(s)}</span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
   );
 }
 
@@ -263,6 +353,12 @@ function BarisSiswa({ p, rank, n, naik, offline, aksi }: { p: SiswaMonitor; rank
             </span>
           )}
           {offline && <span className="text-xs text-mori-100/50">(terputus)</span>}
+          {p.energy > 0 && (
+            <span className="flex items-center gap-0.5 text-xs text-arka-500" title="Energi skill">
+              <Icon name="kilat" size={13} />
+              {p.energy}
+            </span>
+          )}
           {p.streak >= 3 && (
             <span className="flex items-center gap-0.5 text-xs text-arka-400" title="Benar beruntun">
               <Icon name="api" size={13} />

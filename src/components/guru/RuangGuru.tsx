@@ -322,7 +322,7 @@ function EditorKuis({ awal, selesai }: { awal: Edit; selesai: () => void }) {
               <ol className="mt-2 grid gap-1 text-xs text-mori-100/85">
                 {urutanSoal(hasil.paket).map((s, i) => (
                   <li key={s.id} className="flex gap-2">
-                    <span className="w-32 shrink-0 text-arka-400">{namaTantangan(i)}</span>
+                    <span className="w-32 shrink-0 text-arka-400">{namaTantangan(i, urutanSoal(hasil.paket).length)}</span>
                     <span className="truncate">{s.prompt}</span>
                   </li>
                 ))}
